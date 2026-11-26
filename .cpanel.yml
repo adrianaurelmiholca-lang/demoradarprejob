@@ -1,0 +1,4 @@
+---
+deployment:
+  tasks:
+    - /bin/bash /home/prejobro/repositories/demoradarprejob/deploy-prejob.sh
