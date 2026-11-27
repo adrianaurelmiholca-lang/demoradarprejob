@@ -23,7 +23,7 @@ sed \
   -e 's|<title>RADAR PREJOB – R1.1 \| Previzualizare</title>|<title>RADAR PREJOB</title>|' \
   -e 's|<div class="preview-note">RADAR PREJOB · R1.1 · PREVIZUALIZARE DE LUCRU</div>||' \
   -e '/^<\/main>$/i\<section class="radar-contact" aria-label="Inițiază un dialog"><h2>Inițiază un dialog</h2><div class="radar-contact-actions"><a href="mailto:contact@prejob.ro">Contactează ACP</a><a href="/#radar">Întoarcere pe pagina ACP</a></div><a href="mailto:contact@prejob.ro">contact@prejob.ro</a></section>' \
-  -e 's|</head>|<style>.radar-contact{text-align:center;padding:24px 16px;background:var(--ice);color:var(--navy);font-size:14px}.radar-contact h2{font-size:19px;margin:0 0 8px}.radar-contact-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:8px}.radar-contact-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1px solid var(--blue);border-radius:8px;text-decoration:none}.radar-contact-actions a:hover,.radar-contact-actions a:focus-visible{background:#fff}@media(max-width:600px){.top-in{min-height:60px}.brand-mark{flex-shrink:0}.brand-copy{line-height:1.2}.hero{padding:26px 0}.hero h1{margin:0 0 10px;line-height:1.1;font-size:clamp(20px,6.4vw,34px)}.lead{line-height:1.5}.entry-zone{padding-top:16px}.entry-grid{grid-template-columns:minmax(0,1fr)}.entry{padding:14px 16px}.entry strong{font-size:19px;margin-bottom:4px}.entry span,.entry .go{font-size:14px;line-height:1.4}.entry .go{display:block;margin-top:7px}}</style></head>|' \
+  -e 's|</head>|<style>.radar-pedagogy{background:#142d43;color:#fff;padding:clamp(24px,5vw,52px);font:16px/1.65 Arial,sans-serif}.radar-pedagogy .ped-eyebrow{font-size:11px;letter-spacing:2.5px;text-transform:uppercase;font-weight:bold;color:#d3bd8d}.radar-pedagogy h2{font:normal clamp(30px,5vw,54px)/1.15 Georgia,serif;margin:12px 0}.radar-pedagogy p{color:#d1dde3}.radar-pedagogy .ped-grid{list-style:none;padding:0;margin:24px 0;gap:16px}.radar-pedagogy .ped-step{display:block;padding:18px;background:#fff;color:#142d43;border:0;border-top:3px solid #a68b54;border-radius:0}.radar-pedagogy .ped-top{display:flex;justify-content:space-between;align-items:center;color:#806839;font-size:13px;letter-spacing:2px}.radar-pedagogy h3{font:normal 21px/1.2 Georgia,serif;margin:12px 0 6px}.radar-pedagogy .ped-step p{color:#53636a;margin:0;font-size:15px}.radar-pedagogy .ped-end strong{font:normal 28px Georgia,serif}@media(max-width:600px){.radar-pedagogy .ped-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.radar-pedagogy .ped-step{padding:12px}.radar-pedagogy h3{font-size:18px}}.radar-contact{text-align:center;padding:24px 16px;background:var(--ice);color:var(--navy);font-size:14px}.radar-contact h2{font-size:19px;margin:0 0 8px}.radar-contact-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:8px}.radar-contact-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border:1px solid var(--blue);border-radius:8px;text-decoration:none}.radar-contact-actions a:hover,.radar-contact-actions a:focus-visible{background:#fff}@media(max-width:600px){.top-in{min-height:60px}.brand-mark{flex-shrink:0}.brand-copy{line-height:1.2}.hero{padding:26px 0}.hero h1{margin:0 0 10px;line-height:1.1;font-size:clamp(20px,6.4vw,34px)}.lead{line-height:1.5}.entry-zone{padding-top:16px}.entry-grid{grid-template-columns:minmax(0,1fr)}.entry{padding:14px 16px}.entry strong{font-size:19px;margin-bottom:4px}.entry span,.entry .go{font-size:14px;line-height:1.4}.entry .go{display:block;margin-top:7px}}</style></head>|' \
   "$work/RADAR_PREJOB_R1_1.html" > "$work/radar-public.html"
 
 sed \
@@ -31,10 +31,23 @@ sed \
   -e 's|href="ACP_PREJOB_V6_11.html#radar"|href="/#radar"|' \
   "$work/PREJOB_Model_Pedagogic.html" > "$work/model-public.html"
 
+# Reuse the six illustrated steps from the dedicated pedagogical page.
+sed -n 's|.*<div class="eyebrow">Fundamentul pedagogic</div>\(.*\)<a class="btn" href="/radar/">Continuă către RADAR PREJOB</a>.*|<section class="radar-pedagogy" aria-labelledby="ped-title"><div class="ped-eyebrow">Fundamentul pedagogic</div>\1</div></section>|p' "$work/model-public.html" \
+  | sed 's|<h1 id="ped-title">\(.*PREJOB\)</h1>|<h2 id="ped-title">\1</h2>|;s|<h4>|<h3>|g;s|</h4>|</h3>|g' > "$work/pedagogy.html"
+test -s "$work/pedagogy.html"
+awk ' /<section class="ped-model" aria-labelledby="ped-title">/ {
+  sub(/<section class="ped-model" aria-labelledby="ped-title">.*<\/section><\/div><\/section>/, "</div></section>")
+  print
+  while ((getline line < fragment) > 0) print line
+  close(fragment)
+  next
+}
+{ print }' fragment="$work/pedagogy.html" "$work/radar-public.html" > "$work/radar-pedagogy.html"
+
 mkdir -p "$dest/radar"
-install -m 0644 "$work/radar-public.html" "$dest/radar/index.html"
+install -m 0644 "$work/radar-pedagogy.html" "$dest/radar/index.html"
 install -m 0644 "$work/acp-public.html" "$dest/ACP_PREJOB_V6_11.html"
 install -m 0644 "$work/acp-public.html" "$dest/index.html"
 install -m 0644 "$work/model-public.html" "$dest/PREJOB_Model_Pedagogic.html"
 # Keep existing bookmarks functional.
-install -m 0644 "$work/radar-public.html" "$dest/RADAR_PREJOB_R1_1.html"
+install -m 0644 "$work/radar-pedagogy.html" "$dest/RADAR_PREJOB_R1_1.html"
