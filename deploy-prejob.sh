@@ -16,13 +16,14 @@ sed \
   -e 's|<div class="note">PREVIZUALIZARE V6.11 · DOCUMENT DE LUCRU · NEPUBLICAT</div>||' \
   -e 's|href="PREJOB_Model_Pedagogic.html"|href="/radar/"|' \
   -e 's|acprejob@gmail.com|contact@prejob.ro|g' \
-  -e 's|</head>|<style>@media(max-width:600px){header nav{grid-template-columns:minmax(0,1fr) 74px;align-items:center;column-gap:12px;row-gap:8px}header .brand{width:100%;margin:0}header .institution-name{font-size:clamp(16px,4.4vw,20px);line-height:1.2}header .center-logo{margin:0}header .navlinks{justify-content:center;gap:4px 6px}header .navlinks a{margin:0;padding:8px 4px}}</style></head>|' \
+  -e 's|</head>|<style>@media(max-width:600px){header nav{grid-template-columns:minmax(0,1fr) 74px;align-items:center;column-gap:12px;row-gap:8px}header .brand{width:100%;margin:0}header .institution-name{font-size:clamp(16px,4.4vw,20px);line-height:1.2}header .center-logo{margin:0}.wrap,header nav{padding-inline:16px}header nav{padding-block:8px}header .center-logo img{width:64px;height:64px}header .navlinks{justify-content:center;gap:0 4px}header .navlinks a{margin:0;padding:12px 2px;font-size:clamp(11px,3.4vw,14px);white-space:nowrap}.hero .wrap{padding-block:28px}.hero .eyebrow{margin-bottom:12px;letter-spacing:.12em}.hero h1{font-size:clamp(26px,6.4vw,36px);line-height:1.16;margin-block:0 12px}.hero p{font-size:16px;line-height:1.5}}</style></head>|' \
   "$work/ACP_PREJOB_V6_11.html" > "$work/acp-public.html"
 
 sed \
   -e 's|<title>RADAR PREJOB – R1.1 \| Previzualizare</title>|<title>RADAR PREJOB</title>|' \
   -e 's|<div class="preview-note">RADAR PREJOB · R1.1 · PREVIZUALIZARE DE LUCRU</div>||' \
   -e '/<div class="footer-divider"><\/div>/a\<div class="footer-note">Contact · <a href="mailto:contact@prejob.ro" style="color:inherit">contact@prejob.ro</a></div>' \
+  -e 's|</head>|<style>@media(max-width:600px){.top-in{min-height:60px}.brand-mark{flex-shrink:0}.brand-copy{line-height:1.2}.hero{padding:26px 0}.hero h1{margin:0 0 10px;line-height:1.1;font-size:clamp(20px,6.4vw,34px)}.lead{line-height:1.5}.entry-zone{padding-top:16px}.entry-grid{grid-template-columns:minmax(0,1fr)}.entry{padding:14px 16px}.entry strong{font-size:19px;margin-bottom:4px}.entry span,.entry .go{font-size:14px;line-height:1.4}.entry .go{display:block;margin-top:7px}}</style></head>|' \
   "$work/RADAR_PREJOB_R1_1.html" > "$work/radar-public.html"
 
 sed \
