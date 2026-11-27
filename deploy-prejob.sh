@@ -16,6 +16,7 @@ sed \
   -e 's|<div class="note">PREVIZUALIZARE V6.11 · DOCUMENT DE LUCRU · NEPUBLICAT</div>||' \
   -e 's|href="PREJOB_Model_Pedagogic.html"|href="/radar/"|' \
   -e 's|acprejob@gmail.com|contact@prejob.ro|g' \
+  -e 's|</head>|<style>@media(max-width:600px){header nav{grid-template-columns:minmax(0,1fr) 74px;align-items:center;column-gap:12px;row-gap:8px}header .brand{width:100%;margin:0}header .institution-name{font-size:clamp(16px,4.4vw,20px);line-height:1.2}header .center-logo{margin:0}header .navlinks{justify-content:center;gap:4px 6px}header .navlinks a{margin:0;padding:8px 4px}}</style></head>|' \
   "$work/ACP_PREJOB_V6_11.html" > "$work/acp-public.html"
 
 sed \
