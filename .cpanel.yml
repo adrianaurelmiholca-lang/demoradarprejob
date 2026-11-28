@@ -1,4 +1,4 @@
 ---
 deployment:
   tasks:
-    - /bin/bash -c 'set -e; test -s /home/prejobro/repositories/demoradarprejob/releases/RADAR_PREJOB_ULTIMA_VARIANTA_APROBATA_2026-11-28.html; /usr/bin/install -m 0644 /home/prejobro/repositories/demoradarprejob/releases/RADAR_PREJOB_ULTIMA_VARIANTA_APROBATA_2026-11-28.html /home/prejobro/public_html/radar/index.html'
+    - /bin/bash /home/prejobro/repositories/demoradarprejob/deploy-final.sh
