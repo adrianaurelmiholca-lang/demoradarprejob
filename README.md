@@ -1,19 +1,76 @@
-# PREJOB RADAR
+# RADAR PREJOB
 
-Demonstrație logică PREJOB pentru explorarea legăturilor dintre activități, competențe, educație, ocupații și economia reală.
+Un proiect strategic dezvoltat de Asociația de Consultanță PREJOB (ACP).
 
-## Statut
+Infrastructură de orientare educațională și profesională, conectată la economia reală.
 
-Faza 0. Datele și traseele sunt ilustrative. Nu există analiză AI live, profilare, baze de date conectate sau recomandări individuale.
+## Direcții de explorare
 
-## Principiu
+- CARIERĂ – competențe, experiență, oportunități și reconversie profesională.
+- STUDENT – relația dintre educație, competențe și piața muncii.
+- PĂRINTE – sprijinirea alegerilor educaționale și profesionale în contextul realității economice și sociale.
 
-Recomandă explorarea, nu decide traseul. Structurează, nu diagnostichează. Orientează, nu înlocuiește omul relevant.
+## Statutul proiectului
+
+Faza 0 – fundamentare conceptuală, metodologică și tehnologică.
+
+RADAR PREJOB are în prezent caracter demonstrativ. Nu utilizează analiză AI în timp real, profilare individuală sau baze de date operaționale conectate.
+
+Explorarea este disponibilă fără cont.
+
+## Principii fundamentale
+
+- Independență și obiectivitate.
+- Transparența surselor de informații.
+- Orientare bazată pe date verificabile.
+- Protecția datelor cu caracter personal.
+- Utilizarea responsabilă a inteligenței artificiale.
+- Respectarea libertății individuale de decizie.
+
+Oferim context pentru alegere. Nu decidem în locul persoanei.
+
+## Surse și metodologie
+
+Arhitectura de date are în vedere surse oficiale precum INSSE, ANOFM, COR, ESCO și instituțiile relevante din domeniul educației.
+
+Relațiile demonstrative nu reprezintă rezultate operaționale validate.
+
+## Conformitate legislativă
+
+Dezvoltarea urmărește respectarea cerințelor aplicabile privind AI Act, GDPR, securitatea cibernetică și drepturile fundamentale.
+
+Conformitatea operațională va fi evaluată înaintea activării funcționalităților respective.
+
+## Identitate și accesibilitate
+
+- Interfață bilingvă: RO / EN.
+- Arhitectură Mobile First.
+- Identitate vizuală PREJOB.
+- Identitate sonoră PREJOB – cod Morse.
+
+## Structura oficială
+
+- releases/ACP_SITE_FINAL.html
+- releases/RADAR_PREJOB_FINAL.html
+- deploy-final.sh
+- .cpanel.yml
+
+Versiunea de referință: FINAL MORSE – 29.11.2026.
 
 ## Publicare
 
-GitHub este sursa master și istoricul versiunilor. Cloudflare Workers Static Assets este runtime-ul canonic ales pentru PREJOB RADAR și pentru aplicațiile PREJOB care vor primi ulterior logică de backend. GitHub Pages rămâne potrivit pentru documentele strict statice, iar publicarea Netlify este în retragere controlată.
+GitHub reprezintă sursa de referință și istoricul dezvoltării.
 
-## Statutul relațiilor din demo
+Publicarea site-urilor oficiale se realizează prin infrastructura MagHost – cPanel, utilizând scriptul deploy-final.sh.
 
-Etichetele din interfață indică surse planificate, nu proveniență deja validată și nu niveluri de încredere calculate. Toate relațiile sunt marcate explicit drept ipoteze demonstrative, nevalidate DBP. Un nivel de încredere per relație va fi afișat numai după aprobarea protocolului DBP și existența dovezii aferente fiecărei relații.
+## Adrese oficiale
+
+- ACP: https://prejob.ro
+- RADAR PREJOB: https://radar.prejob.ro
+- Contact: contact@prejob.ro
+
+## Dezvoltator
+
+Asociația de Consultanță PREJOB (ACP)
+București, România.
+
