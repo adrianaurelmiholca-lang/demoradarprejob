@@ -65,7 +65,7 @@ x.submit('parinte','Îi plac activitățile practice');assert.equal(latest('pari
 x.submit('parinte','Merită să urmeze o școală profesională?');assert.equal(latest('parinte').item.id,'parinte-04');
 x.submit('parinte','Nu știm exact');assert.equal(latest('parinte').type,'continuation');
 x.submit('parinte','Ce liceu ar trebui să aleagă copilul meu?');assert.equal(latest('parinte').item.id,'parinte-01');
-x.submit('parinte','Mai degrabă activități practice');assert.equal(latest('parinte').type,'continuation');
+x.submit('parinte','Mai degrabă activități practice');assert.equal(latest('parinte').type,'continuation');assert(latest('parinte').nextProbe.ro.includes('Am reținut interesul'));
 assert.equal(x.state.parinte.messages.length,12);
 console.log('PASS 45 dialoguri a câte 5 schimburi; scenarii de 6–7 schimburi CARIERĂ/STUDENT/PĂRINTE; păstrarea contextului și limite documentare; separare module');
 
