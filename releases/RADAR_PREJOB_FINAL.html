@@ -85,6 +85,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     if(m.length&&m[0].score===100&&!isAmbiguous(m))return m[0].item.module;
     if(/\b(copilul|copilului|copil|fiul meu|fiica mea|baiatul meu|fata mea|my child|my son|my daughter)\b/.test(n))return 'parinte';
     if(occupationOutlook(text))return 'cariera';
+    if(/^sunt /.test(n)&&findOccupation(text))return 'cariera';
     if(/\b(student|studenta|studiez|facultate|facultatea|licenta|absolvire|universitate|master|universitatea|sunt in anul|study|university|graduation|degree|after graduating)\b/.test(n))return 'student';
     if(/\b(meseria mea|profesia mea|meserie|profesie|job|jobul|salariu|salariul|lucrez|angajator|angajare|loc de munca|locul de munca|reconversie|vechime|cariera|my job|my occupation|career|salary|employment|employer)\b/.test(n))return 'cariera';
     if(m.length){
@@ -102,9 +103,264 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
   function getYear(text){const n=normalize(text);const m=n.match(/(?:\ban(?:ul)?\s+|\byear\s+)(?:al\s+)?(iii|ii|i|treilea|doilea|primul|trei|doi|unu|[1-3])\b/);return m?({'i':1,'ii':2,'iii':3,'primul':1,'unu':1,'doilea':2,'doi':2,'treilea':3,'trei':3}[m[1]]||Number(m[1])):null;}
   function getRoute(profile,text){const n=normalize(text);const found=profile.routes.filter(r=>r.aliases.some(a=>contains(n,a)));return found.length===1?found[0]:null;}
   function ensureContext(s){s.topics??=[];s.facts??={};s.phase??=0;}
+  // Occupation replies are meaningful facts, not new generic questions. Local examples
+  // are exploratory, not verified qualifications, vacancies, salaries or forecasts.
+  const occupationExamples=[
+    {label:{ro:'mecanic auto',en:'automotive mechanic'},aliases:['mecanic auto','mecanica auto','mecanic de masini','auto mechanic','automotive mechanic','car mechanic','vehicle mechanic'],examples:{ro:'diagnosticarea problemelor, întreținerea și repararea autovehiculelor. Merită explorate și diagnoza electronică și sistemele electrice auto',en:'diagnosing faults, maintaining and repairing vehicles. Electronic diagnostics and vehicle electrical systems are also worth exploring'}},
+    {label:{ro:'electrician',en:'electrician'},aliases:['electrician','electriciana'],examples:{ro:'instalarea, întreținerea și verificarea instalațiilor electrice, cu atenție la siguranță',en:'installing, maintaining and checking electrical systems, with attention to safety'}},
+    {label:{ro:'instalator',en:'plumber'},aliases:['instalator','instalatoare','plumber']},
+    {label:{ro:'sudor',en:'welder'},aliases:['sudor','sudorita','welder']},
+    {label:{ro:'programator',en:'programmer'},aliases:['programator','programatoare','programmer','software developer']},
+    {label:{ro:'bucătar',en:'cook'},aliases:['bucatar','bucatareasa','cook','chef']},
+    {label:{ro:'contabil',en:'accountant'},aliases:['contabil','contabila','accountant']},
+    {label:{ro:'șofer',en:'driver'},aliases:['sofer','soferita','driver']},
+    {label:{ro:'asistent medical',en:'nurse'},aliases:['asistent medical','asistenta medicala','nurse']},
+    {label:{ro:'medic',en:'doctor'},aliases:['medic','doctor']},
+    {label:{ro:'arhitect',en:'architect'},aliases:['arhitect','arhitecta','architect']},
+    {label:{ro:'coafor',en:'hairdresser'},aliases:['coafor','coafeza','hairdresser']}
+  ];
+  function findOccupation(text){
+    const n=normalize(text);
+    if(/\b(nu vreau|nu vrea|nu ii place|not interested|does not want|not a)\b/.test(n))return null;
+    const matches=occupationExamples.filter(o=>o.aliases.some(a=>contains(n,a)));
+    return matches.length===1?matches[0]:null;
+  }
+    function occupationFocus(text){
+    const n=normalize(text);
+    if(/\b(competente|competentele|abilitati|abilitatile|skills|skill)\b/.test(n))return 'skills';
+    if(/\b(internship|stagiu|primul job|prim job|primul loc de munca|first job|job search)\b/.test(n))return 'job';
+    if(/\b(salariu|salariul|salarii|salariile|castig|castiga|venit|venitul|bani|salary|pay|earnings)\b/.test(n))return 'salary';
+    if(/\b(perspective|perspectivele|viitor|viitorul|stabilitate|cerere|cererea|angajare|joburi|locuri de munca|peste [0-9]+ ani|future|prospects|demand|employment|stability)\b/.test(n))return 'prospects';
+    if(/\b(studii|studiile|scoala|scoli|scolile|liceu|liceul|facultate|cursuri|formare|calificare|admitere|training|school|qualification|education)\b/.test(n))return 'education';
+    if(/\b(activitate|activitatea|activitati|activitatile|face|practica|sarcini|work tasks|tasks|practice|activity)\b/.test(n))return 'activity';
+    return null;
+  }
+  function parentOccupationText(msg){
+    const ro=lang()==='ro',name=msg.occupation.label[lang()],examples=msg.occupation.examples?.[lang()];
+    if(msg.focus==='education')return ro?[
+      'Pentru traseul spre meseria de '+name+', merită să comparați programele de formare, practica și calificarea obținută. Oferta școlilor și condițiile de admitere pentru București trebuie verificate pentru anul relevant.',
+      'În ce clasă este copilul acum?'
+    ]:['For a pathway towards '+name+', compare training programmes, practical experience and the resulting qualification. School offerings and admission requirements in Bucharest must be verified for the relevant year.','What school year is your child in now?'];
+    if(msg.focus==='schoolYear')return ro?[
+      'Pentru '+name+', putem porni de la etapa școlară menționată. Comparați traseele care oferă pregătire relevantă și practică; alegerea concretă depinde de oferta și condițiile de admitere din anul respectiv.',
+      'Căutați opțiuni în București sau în altă localitate?'
+    ]:['For '+name+', start from the school stage you mentioned. Compare options with relevant training and practical experience; specific choices depend on offerings and admissions for that year.','Are you looking for options in Bucharest or another city?'];
+    if(msg.focus==='location')return ro?[
+      'Am reținut localitatea pentru traseul către '+name+'. În pilot nu pot confirma școli, locuri disponibile sau condiții de admitere actuale. Când vom avea oferta verificată, vom compara calificarea, practica, distanța și posibilitățile de continuare.',
+      'Doriți să explorăm și activitățile de lucru sau perspectivele profesionale?'
+    ]:['I have noted the location for the pathway towards '+name+'. This pilot cannot confirm current schools, available places or admissions requirements. With verified offerings we can compare qualifications, practical experience, commuting and further study options.','Would you also like to explore job tasks or career prospects?'];
+    if(msg.focus==='prospects')return ro?[
+      'Pentru '+name+', aș analiza activitățile care se pot schimba odată cu tehnologia, competențele transferabile și cererea locală. '+(msg.occupation.label.ro==='mecanic auto'?'De exemplu, diagnoza electronică și sistemele electrice auto sunt direcții de explorat. ':'')+'Nu am aici date actualizate care să confirme cererea sau o evoluție peste cinci ani.',
+      'Vreți să explorăm competențele utile sau traseul de formare?'
+    ]:['For '+name+', consider how tasks might change with technology, transferable skills and local demand. '+(msg.occupation.label.ro==='mecanic auto'?'Electronic diagnostics and vehicle electrical systems are examples to explore. ':'')+'I do not have current figures here to confirm demand or a five-year forecast.','Would you like to explore useful skills or training pathways?'];
+    if(msg.focus==='salary')return ro?[
+      'Pentru '+name+', un venit realist trebuie analizat în funcție de localitate, experiență și tipul de angajator. Nu am valori salariale verificate în această fișă locală.',
+      'Vreți să discutăm despre traseul de calificare sau despre competențele pe care le-ar putea dezvolta copilul?'
+    ]:['For '+name+', realistic pay depends on location, experience and employer type. I do not have verified wage figures in this local guide.','Would you like to discuss qualifications or skills your child could develop?'];
+    if(msg.focus==='activity')return ro?[
+      examples?'Pentru '+name+', puteți explora concret '+examples+'. Încercați să aflați ce îl atrage pe copil printr-o discuție cu un profesionist sau o experiență practică supravegheată.':'Pentru '+name+', începeți cu o discuție cu un profesionist despre o zi obișnuită de lucru, sarcini, condiții și ce trebuie învățat.',
+      'Ce îl atrage cel mai mult la această meserie?'
+    ]:[examples?'For '+name+', explore '+examples+'. A conversation with a professional or supervised practical experience can help identify what appeals to your child.':'For '+name+', start with a conversation with a professional about typical tasks, working conditions and what needs to be learned.','What appeals to your child most about this work?'];
+    if(msg.focus==='next')return ro?[
+      'Am păstrat în discuție meseria de '+name+'. Ca să nu ghicim ce vă interesează, putem continua separat cu activitățile, formarea sau perspectivele profesionale.',
+      'Ce ați vrea să aprofundăm mai întâi?'
+    ]:['I have kept '+name+' in the discussion. Rather than guessing what you need, we can explore tasks, training or career prospects separately.','Which would you like to explore first?'];
+    return ro?[
+      'Am înțeles: discutăm despre meseria de '+name+' pentru copil. '+(examples?'Putem începe prin a înțelege '+examples+'.':'Merită să explorăm activitățile reale și ce fel de pregătire presupune această direcție.')+' Nu trebuie să decidă imediat; este util să vadă ce presupune meseria în practică.',
+      'Vreți să discutăm mai întâi despre activități, studiile necesare sau perspectivele profesionale?'
+    ]:['I understand: we are discussing '+name+' as an option for your child. '+(examples?'We can start by exploring '+examples+'.':'It is worth exploring the real tasks and the preparation this path involves.')+' There is no need to decide immediately; first understand what the work involves in practice.','Would you like to discuss the work, required training or career prospects first?'];
+  }
+  // SOLON local: one reusable dialogue policy, independent of the occupation catalogue.
+  // Visitor statements are held as unverified values; examples are not sourced labour data.
+  const subjectPolicy={
+    'cariera-01':['occupation','salary'],'cariera-02':['occupation','prospects'],'cariera-03':['occupation','job'],
+    'cariera-04':['occupation','skills'],'cariera-07':['occupation','skills'],'cariera-09':['occupation','education'],
+    'cariera-10':['occupation','prospects'],'cariera-14':['occupation','prospects'],'cariera-15':['occupation','prospects'],
+    'student-01':['study','overview'],'student-02':['study','salary'],'student-05':['study','job'],
+    'student-06':['study','skills'],'student-07':['occupation','job'],'student-08':['study','education'],
+    'student-09':['study','job'],'student-10':['study','overview'],'student-11':['occupation','prospects'],
+    'student-13':['study','skills'],'student-14':['study','overview'],'student-15':['study','overview'],
+    'parinte-01':['occupation','education'],'parinte-02':['study','education'],'parinte-03':['occupation','overview'],
+    'parinte-04':['occupation','education'],'parinte-06':['occupation','overview'],'parinte-07':['occupation','prospects'],
+    'parinte-10':['study','job'],'parinte-11':['occupation','overview'],'parinte-14':['occupation','prospects'],
+    'parinte-15':['occupation','overview']
+  };
+  // Only free-text slots that explicitly ask for a field or profession accept a bare
+  // unlisted label. This avoids treating "nu știu", preferences or tasks as professions.
+  const explicitSubjectSlots=new Set(['cariera-01','cariera-02','cariera-09','cariera-14','student-01','student-02','student-05','student-06','student-07','student-09','student-11','parinte-06','parinte-07','parinte-10','parinte-14']);
+  const studyNames=[
+    ['informatică economică','business informatics',['informatica economica','business informatics']],['informatică','computer science',['informatica','computer science']],['inginerie software','software engineering',['inginerie software','software engineering']],
+    ['inginerie','engineering',['inginerie','engineering']],['economie','economics',['economie','economics']],
+    ['drept','law',['drept','law']],['medicină','medicine',['medicina','medicine']],['geografie','geography',['geografie','geography']],
+    ['matematică','mathematics',['matematica','mathematics']],['sociologie','sociology',['sociologie','sociology']],
+    ['litere','literature',['litere','literature']],['arhitectură','architecture',['arhitectura','architecture']],
+    ['biologie','biology',['biologie','biology']],['chimie','chemistry',['chimie','chemistry']],['istorie','history',['istorie','history']]
+  ];
+  const deniedSubject=n=>/\b(nu sunt|nu lucrez|nu vreau|nu vrea|nu ii place|nu stiu|nu cunosc|not interested|does not want|not a|don t know|not sure)\b/.test(n);
+  const multipleSubject=n=>/\b(sau|ori|versus|vs|or)\b/.test(n);
+  function cleanLabel(text){
+    let label=text.trim().replace(/^[\s"'„“]+|[\s"'„“.,!]+$/g,'').trim();
+    label=label.replace(/^.*?\b(?:studiez|specializarea este|specializarea mea este|sunt la|lucrez (?:ca|în|in)|profesia este|meseria este|meseria de|vrea să devină|vrea sa devina|vrea să fie|vrea sa fie|i study|i work as|my child wants to be)\s+/iu,'');
+    label=label.replace(/\s+(?:în\s+|in\s+)?(?:anul?|year)\s+(?:al\s+)?(?:[1-6]|i{1,3}|iv|v|vi|primul|doilea|treilea|doi|trei|one|two|three)(?:\s*[-–]?lea)?\s*$/iu,'').trim();
+    const n=normalize(label);
+    if(!n||label.length>65||n.split(' ').length>6||!/[aeiouăîâ]/i.test(label)||/[?\d@/:;]/.test(label)||deniedSubject(n)||multipleSubject(n))return null;
+    if(/^(da|nu|ok|bine|sigur|poate|inca|nu stiu|salut|buna|buna ziua|hello|hi|yes|no|sure|maybe)$/.test(n)||/\b(vreau|as vrea|prefer|detaliem|continui|continuam|multumesc|interesat|intereseaza|activitati|studii|salariu|perspective|pot|trebuie|care|unde|cum|ce|cand|cat|i want|would like|thank|please|not|no|dunno)\b/.test(n))return null;
+    return label;
+  }
+  function subjectCandidates(text){
+    const n=normalize(text);
+    return occupationExamples.filter(o=>o.aliases.some(a=>contains(n,a))).map(o=>({...o,kind:'occupation',verified:false,origin:'local-example'}));
+  }
+  function captureSubject(k,s,text,topic,directQuestion){
+    const n=normalize(text), policy=subjectPolicy[topic?.id];
+    if(!policy||deniedSubject(n))return {subject:null};
+    const candidates=subjectCandidates(text);
+    if(candidates.length>1)return {subject:null,ambiguous:true};
+    const studyMatches=studyNames.map(d=>({d,length:Math.max(0,...d[2].filter(a=>contains(n,a)).map(a=>normalize(a).length))})).filter(d=>d.length).sort((a,b)=>b.length-a.length);
+    const foundStudy=studyMatches.filter(d=>d.length===studyMatches[0]?.length).map(d=>d.d);
+    const studyMarker=/\b(studiez|specializarea|facultate|facultatea|am studiat|study|degree|major)\b/.test(n);
+    const occupationMarker=/\b(lucrez ca|sunt|profesia este|meseria este|meseria de|vrea sa devina|vrea sa fie|work as|wants to be)\b/.test(n);
+    if(multipleSubject(n)&&(studyMatches.length>1||candidates.length>0))return {subject:null,ambiguous:true};
+    if(policy[0]==='study'&&(studyMarker||!candidates.length)&&foundStudy.length===1&&(!directQuestion||studyMarker)){
+      const d=foundStudy[0];return {subject:{kind:'study',label:{ro:d[0],en:d[1]},verified:false,origin:'local-name'}};
+    }
+    if(candidates.length===1&&!multipleSubject(n))return {subject:candidates[0]};
+    const slotExpected=(s.active?.id===topic.id&&!s.probeAnswered&&(explicitSubjectSlots.has(topic.id)||s.futureOutlook))||s.subjectPending==='subject';
+    // An unlisted title can be carried through the dialogue without asserting
+    // its meaning or membership in a taxonomy. Only take an explicit slot/statement.
+    if(!directQuestion&&!multipleSubject(n)&&(slotExpected||occupationMarker||studyMarker)&&!occupationFocus(text)){
+      const label=cleanLabel(text);
+      if(label)return {subject:{kind:studyMarker?'study':policy[0],label:{ro:label,en:label},verified:false,origin:'visitor'}};
+    }
+    return {subject:null,ambiguous:multipleSubject(n)&&candidates.length>0};
+  }
+  function subjectTopic(k,s,target){
+    return target||s.active||catalog[k][k==='parinte'?5:k==='cariera'?13:0];
+  }
+  function contextSubjectReply(k,s,item,subject,focus){
+    s.facts.subject=subject;if(subject.kind==='occupation')s.facts.occupation=subject;else s.facts.study=subject;
+    if(k==='cariera'&&subject.kind==='occupation')s.facts.field=subject.label;
+    s.active=item;s.probeAnswered=true;s.phase++;s.subjectActive=true;s.futureOutlook=false;s.subjectFocus=focus||'overview';
+    const pendingByFocus={activity:'activityInterest',skills:k==='cariera'?'skillGoal':k==='student'?'project':'activityInterest',
+      education:k==='parinte'?'schoolYear':'trainingGoal',schoolYear:'location',
+      prospects:k==='cariera'?'tasks':null,salary:k==='cariera'?'experience':k==='student'?'role':null,
+      job:k==='parinte'?null:k==='student'?'jobGoal':'locationGoal',studyYear:'role'};
+    s.subjectPending=(focus==='overview'&&k==='student'&&!s.year)?'studyYear':(pendingByFocus[focus]||null);
+    noteTopic(s,item);
+    addReply(k,{type:k==='parinte'?'parentOccupation':'subjectDialogue',module:k,item,occupation:subject,subject,focus:focus||'overview',facts:contextSnapshot(s),options:relatedItems(item)});
+  }
+  function contextualTurn(k,s,text,item,m,directQuestion,profile){
+    if(item||k==='student'&&(profile||s.profile))return false;
+    const n=normalize(text);
+    const target=m.length&&!isAmbiguous(m)&&m[0].score>=50?m[0].item:null;
+    const topic=subjectTopic(k,s,target);
+    // Exact catalog questions still follow their approved intent. Free replies and
+    // contextual follow-ups reuse the current subject rather than guessing a new question.
+    if(!subjectPolicy[topic.id])return false;
+    let focus=occupationFocus(text);
+    const result=captureSubject(k,s,text,topic,directQuestion);
+    if(result.ambiguous&&(!directQuestion||!target)){
+      s.active=topic;s.subjectPending='subject';
+      addReply(k,{type:'subjectClarify'});return true;
+    }
+    if(deniedSubject(n)){
+      if(s.subjectActive&&/\b(nu sunt|nu lucrez|nu vreau|nu vrea|not a|not interested)\b/.test(n)){
+        s.subjectPending='subject';s.subjectActive=false;delete s.facts.subject;delete s.facts.occupation;delete s.facts.study;delete s.facts.field;
+        addReply(k,{type:'subjectClarify'});return true;
+      }
+      return false;
+    }
+    if(result.subject){
+      // A specific user-provided field outranks an absent document, but never
+      // overwrites a genuinely documented study profile.
+      const prior=s.facts.subject;
+      const isCorrection=!prior||normalize(prior.label.ro)!==normalize(result.subject.label.ro);
+      if(isCorrection||!s.subjectActive){
+        contextSubjectReply(k,s,topic,result.subject,focus||subjectPolicy[topic.id][1]);return true;
+      }
+    }
+    const subject=s.facts.subject;
+    if(!subject||(!s.subjectActive&&!focus))return false;
+    if(target&&target.id!==s.active?.id&&!focus)return false;
+    if(!focus&&s.subjectPending==='schoolYear'&&/\b(clasa|clasei|anul|grade|year)\b/.test(n)){focus='schoolYear';s.facts.schoolYear=text;}
+    if(!focus&&s.subjectPending==='location'&&n.split(' ').length<=5&&cleanLabel(text)){focus='location';s.facts.studyLocation=text;}
+    if(!focus&&s.subjectPending==='studyYear'&&getYear(text)){focus='studyYear';s.year=getYear(text);}
+    if(s.subjectPending==='tasks'&&!focus&&!directQuestion&&n.split(' ').length>=2&&!/^(nu stiu|nu cunosc|as vrea sa detaliez|as vrea sa detaliem)$/.test(n)){focus='tasks';s.facts.tasks=text.slice(0,200);}
+    if(!focus&&/^(negociere|naveta|demisie|beneficii|reconversie|al doilea job|buget|costuri|dezacord|nemultumire|plan|commute|benefits|negotiation)$/.test(n))return false;
+    const pendingDetail=s.subjectPending;
+    if(!focus&&!directQuestion&&!target&&['experience','trainingGoal','activityInterest','skillGoal','project','role','jobGoal','locationGoal'].includes(pendingDetail)&&n.length>=3&&!/^(nu stiu|nu cunosc|as vrea sa detaliem|da|nu|ok|bine|sigur|salut|multumesc|yes|no|sure|thanks|maybe|i don t know)$/.test(n)){
+      if(pendingDetail==='experience'){
+        const exp=n.match(/\b(\d{1,2})\s+(?:de\s+)?(?:ani|years)\b/);
+        if(exp&&+exp[1]<80)s.facts.years=+exp[1];
+      }
+      s.facts.detail={kind:pendingDetail,text:text.slice(0,200)};
+      focus='detail';
+    }
+    if(!focus&&s.subjectActive&&!target){focus='next';}
+    if(!focus)return false;
+    contextSubjectReply(k,s,topic,subject,focus);return true;
+  }
+  function contextualText(msg){
+    const subject=msg.subject||msg.occupation,name=subject.label[lang()],ro=lang()==='ro', k=msg.module, f=msg.facts||{}, focus=msg.focus;
+    const examples=subject.examples?.[lang()];
+    const note=(subject.origin==='visitor'||subject.origin==='local-name')?(ro?'Am notat „'+name+'” ca denumire comunicată de tine; nu am o fișă verificată pentru ea. ':'I have noted “'+name+'” as the label you supplied; I do not have a verified profile for it. '):'';
+    const own=k==='cariera',student=k==='student',parent=k==='parinte';
+    const who=ro?(parent?'copilul':student?'traseul tău după studii':'cariera ta'):(parent?'your child':student?'your post-study pathway':'your career');
+    if(parent&&subject.kind==='occupation'&&subject.origin!=='visitor'&&!['skills','job','tasks','studyYear','detail'].includes(focus))return parentOccupationText(msg);
+    let answer='',question='';
+    const choose=(a,b)=>{answer=ro?a[0]:b[0];question=ro?a[1]:b[1];};
+    if(focus==='salary')choose(
+      ['Pentru '+name+', venitul trebuie comparat după localitate, experiență, rol și program. Nu am salarii verificate în pilot.',parent?'Vreți să explorăm pregătirea sau perspectivele?':own?'Ce experiență ai în domeniu și ce fel de program cauți?':'Ce tip de rol ai în vedere după absolvire?'],
+      ['For '+name+', compare pay by location, experience, role and working hours. This pilot has no verified wage figures.',parent?'Would you like to explore training or prospects?':own?'What experience do you have and what hours are you looking for?':'What type of role do you have in mind after graduation?']);
+    else if(focus==='education')choose(
+      ['Pentru '+name+', comparăm ceea ce vrei să înveți, practica, calificarea obținută și costurile. Condițiile, autorizările și oferta actuală trebuie verificate.',parent?'În ce clasă este copilul acum?':own?'Ce competență vrei să dezvolți mai întâi?':'Ce obiectiv profesional ar trebui să sprijine formarea?'],
+      ['For '+name+', compare learning goals, practical experience, qualifications and costs. Current requirements, licensing and offerings need verification.',parent?'What school year is your child in now?':own?'Which skill would you like to develop first?':'What career goal should the training support?']);
+    else if(focus==='prospects')choose(
+      ['În cazul '+name+', putem explora ce activități se pot schimba odată cu tehnologia, ce competențe sunt transferabile și ce cerere ar trebui măsurată. '+(examples?'Ca punct de pornire: '+examples+'. ':'')+'Nu am date actualizate care să confirme cererea sau o predicție. ',own?'Ce două sau trei activități faci cel mai des?':'Vrei să explorăm activitățile, competențele sau traseul de formare?'],
+      ['For '+name+', explore how tasks might change with technology, transferable skills and what demand should be measured. '+(examples?'As a starting point: '+examples+'. ':'')+'I have no current data to confirm demand or a forecast.',own?'Which two or three tasks do you do most often?':'Would you like to explore tasks, skills or training?']);
+    else if(focus==='skills')choose(
+      ['Pentru '+name+', putem porni de la activitățile reale și separa cunoștințele specifice, competențele transferabile și ceea ce ar trebui învățat practic. '+(examples?'Ca exemple de activități: '+examples+'.':''),parent?'Ce activitate îl atrage pe copil?':own?'Ce știi deja să faci bine și ce ai vrea să dezvolți?':'Ce proiect sau experiență practică ai avut până acum?'],
+      ['For '+name+', start with actual tasks and separate domain knowledge, transferable skills and practical learning needs. '+(examples?'Examples to explore: '+examples+'.':''),parent?'What activity appeals to your child?':own?'What can you already do well, and what would you like to develop?':'What project or practical experience have you had so far?']);
+    else if(focus==='job')choose(
+      ['Pentru '+name+', putem construi o căutare comparând rolurile, sarcinile și competențele cerute. '+(student?'Proiectele, practica și exemplele de lucru pot constitui puncte de pornire. ':'')+'Nu confirm locuri de muncă disponibile fără date actuale.',student?'Vrei să explorezi un internship sau un prim job după absolvire?':parent?'Vreți să explorăm formarea sau oportunitățile după terminarea studiilor?':'În ce tip de activitate și localitate ai vrea să lucrezi?'],
+      ['For '+name+', build a search by comparing roles, tasks and needed skills. '+(student?'Projects, placements and work samples can be starting points. ':'')+'I cannot confirm available jobs without current data.',student?'Would you like to explore an internship or a first job after graduation?':parent?'Would you like to explore training or opportunities after study?':'What type of activity and location are you considering?']);
+    else if(focus==='activity')choose(
+      ['Pentru '+name+', '+(examples?'putem explora '+examples+'.':'merită să aflăm ce sarcini face un profesionist într-o zi obișnuită, condițiile de lucru și ce trebuie învățat.')+' Nu confundăm exemplele cu cerințe verificate.',parent?'Ce îl atrage pe copil la aceste activități?':'Care activități te interesează cel mai mult?'],
+      ['For '+name+', '+(examples?'we can explore '+examples+'.':'find out what tasks a professional performs on a typical day, working conditions and what needs to be learned.')+' Examples are not verified requirements.',parent?'What appeals to your child in these activities?':'Which activities interest you most?']);
+    else if(focus==='tasks')choose(
+      ['Am reținut activitățile pe care le-ai menționat: „'+(f.tasks||'')+'”. În analiza pentru '+name+', putem distinge sarcinile repetitive de cele care cer judecată, responsabilitate, relații sau prezență fizică. Apoi putem explora competențele utile.','Vrei să continuăm cu competențele sau cererea de pe piața muncii?'],
+      ['I have noted your tasks: “'+(f.tasks||'')+'”. For '+name+', distinguish repetitive tasks from those needing judgement, responsibility, relationships or physical presence. Then explore useful skills.','Would you like to explore skills or labour demand?']);
+    else if(focus==='detail'){
+      const d=f.detail||{},value=d.text||'',noteRo='Am reținut răspunsul „'+value+'” pentru '+name+'. ',noteEn='I have noted “'+value+'” for '+name+'. ';
+      const steps={
+        experience:[f.years?'Cu '+f.years+' ani de experiență menționați, următorul pas este să comparăm responsabilitățile și rezultatele, nu doar vechimea.':'Următorul pas este să identificăm responsabilitățile și rezultatele, nu doar vechimea.',f.years?'With '+f.years+' years of reported experience, compare responsibilities and results, not just tenure.':'Next identify responsibilities and results, not just tenure.'],
+        trainingGoal:['Compară obiectivul cu durata, practica și calificarea oferită de curs. Verifică dacă acesta acoperă exact ce vrei să înveți.','Compare the learning goal against course duration, practice and qualifications. Check whether it teaches what you want to learn.'],
+        activityInterest:['Folosește această preferință ca punct de plecare; o experiență practică supravegheată poate ajuta la verificarea interesului.','Use this preference as a starting point; supervised practical experience can help test the interest.'],
+        skillGoal:['Transformă această direcție într-un obiectiv practic: o sarcină de exersat, un rezultat și o metodă de a verifica progresul.','Turn this into a practical goal: a task to practise, an outcome and a way to check progress.'],
+        project:['Descrie ce ai făcut, ce ai învățat și ce rezultat poți demonstra. Aceste dovezi pot ajuta când compari roluri de debut.','Describe what you did, learned and can demonstrate. This evidence can help when comparing entry-level roles.'],
+        role:['Comparăm acest rol cu studiile și experiența ta; identificăm ce competențe ai și ce competențe mai trebuie verificate.','Compare this role with your studies and experience; identify existing skills and gaps to verify.'],
+        jobGoal:['Putem stabili criterii de căutare după obiectiv, program, competențe și cerințe. Oferta actuală trebuie verificată.','Set search criteria by goal, schedule, skills and requirements. Current openings need verification.'],
+        locationGoal:['Folosim preferința menționată ca filtru și comparăm tipul activității, programul și distanța. Nu pot confirma oferte actuale.','Use the preference as a filter and compare work type, schedule and distance. I cannot confirm current openings.']
+      };
+      const step=steps[d.kind]||['Putem utiliza această informație pentru a compara opțiuni.','We can use this information to compare options.'];
+      choose([noteRo+step[0],'Vrei să continuăm cu competențele, formarea sau perspectivele profesionale?'],[noteEn+step[1],'Would you like to continue with skills, training or career prospects?']);
+    }
+    else if(focus==='studyYear')choose(
+      ['Ai menționat anul '+f.year+' la '+name+'. Putem stabili obiective pentru perioada rămasă: proiecte relevante, experiență practică și alegerea direcției profesionale. Nu presupun trasee specifice neconfirmate.','Ce ai vrea să poți face concret după absolvire?'],
+      ['You mentioned year '+f.year+' in '+name+'. Set goals for the remaining time: relevant projects, practical experience and an exploration of career directions. I will not assume unverified pathways.','What would you like to be able to do after graduation?']);
+    else if(parent&&['schoolYear','location'].includes(focus))return parentOccupationText(msg);
+    else if(focus==='next')choose(
+      ['Am păstrat '+name+' ca subiect pentru '+who+'. Pentru a evita presupunerile, putem continua pe activități, competențe, studii, venit sau perspective.','Care dintre aceste direcții te interesează?'],
+      ['I have kept '+name+' as the subject for '+who+'. Rather than guessing, we can explore tasks, skills, training, pay or prospects.','Which direction interests you?']);
+    else choose(
+      ['Am reținut '+name+' în discuția despre '+who+'. '+(examples?'Ca punct de pornire, putem explora '+examples+'.':'Putem explora activitățile reale, traseele posibile și competențele utile, fără să presupunem o fișă profesională verificată.')+(student&&f.year?' Ai menționat anul '+f.year+'.':''),student&&!f.year?'În ce an de studiu ești?':'Vrei să discutăm despre activități, competențe, studii sau perspective?'],
+      ['I have noted '+name+' in the discussion about '+who+'. '+(examples?'As a starting point we can explore '+examples+'.':'We can explore actual tasks, possible pathways and skills without assuming a verified occupational profile.')+(student&&f.year?' You mentioned year '+f.year+'.':''),student&&!f.year?'What year are you in?':'Would you like to discuss tasks, skills, training or prospects?']);
+    return [note+answer,question];
+  }
   function rememberContext(k,s,text){
     ensureContext(s);const n=normalize(text);
     if(k==='cariera'&&!/\bnu lucrez\b|\bnot work\b/.test(n)){
+      const occupation=findOccupation(text);if(occupation&&(s.futureOutlook||/\b(lucrez|sunt|activez|muncesc|experienta|work|working)\b/.test(n)))s.facts.field=occupation.label;
       const fields=[['logistica','logistică','logistics'],['transport','transport','transport'],['retail','retail','retail'],['comert','comerț','retail'],['constructii','construcții','construction'],['electrician','electrician','electrician'],['contabilitate','contabilitate','accounting'],['educatie','educație','education'],['it','IT','IT'],['productie','producție','manufacturing'],['servicii','servicii','services'],['sanatate','sănătate','healthcare']];
       if(/\b(lucrez|activez|muncesc|experienta|work|working)\b/.test(n)||s.futureOutlook&&fields.some(f=>f.some(a=>n===normalize(a)))){
         const field=fields.find(f=>f.some(a=>contains(n,a)));if(field)s.facts.field={ro:field[1],en:field[2]};
@@ -133,10 +389,11 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
   function newIntent(k,s,chosen,text,explicit){
     const previous=[...s.topics].reverse().find(q=>q.id!==chosen.id&&isRelated(q,chosen))||null;
     const selected=branch(explicit?'':text,chosen);
-    s.active=chosen;s.branch=selected;s.probeAnswered=false;s.phase=0;s.route=null;s.futureOutlook=chosen.id==='cariera-15'&&!explicit&&occupationOutlook(text);
+    s.subjectActive=false;s.subjectPending=null;s.active=chosen;s.branch=selected;s.probeAnswered=false;s.phase=0;s.route=null;s.futureOutlook=chosen.id==='cariera-15'&&!explicit&&occupationOutlook(text);
     // Keep an identified student profile between related educational questions.
     if(k!=='student')s.profile=null;
     noteTopic(s,chosen);
+    if(s.facts.subject&&subjectPolicy[chosen.id]&&subjectPolicy[chosen.id][0]===s.facts.subject.kind&&['salary','prospects','skills','education','job'].includes(subjectPolicy[chosen.id][1])){contextSubjectReply(k,s,chosen,s.facts.subject,subjectPolicy[chosen.id][1]);return;}
     addReply(k,{type:'intent',item:chosen,branch:selected,probe:true,previous,facts:contextSnapshot(s),profile:s.profile||null,futureOutlook:s.futureOutlook});
   }
   function followIntent(k,s,text){
@@ -187,7 +444,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     const short=/^(da|nu|ok|bine|sigur|yes|no|sure|nu stiu|i don t know)$/.test(n);
     addReply(k,{type:'continuation',item,branch:s.branch??0,step:false,changed:false,facts:contextSnapshot(s),options,short});
   }
-  function profileReply(k,s,profile,year){s.profile=profile;s.year=year||s.year||null;s.route=null;s.probeAnswered=true;s.phase=0;noteTopic(s,s.active||catalog.student[0]);addReply(k,{type:'profile',profile,year:s.year});}
+  function profileReply(k,s,profile,year){s.subjectActive=false;s.subjectPending=null;delete s.facts.subject;delete s.facts.occupation;delete s.facts.study;s.profile=profile;s.year=year||s.year||null;s.route=null;s.probeAnswered=true;s.phase=0;noteTopic(s,s.active||catalog.student[0]);addReply(k,{type:'profile',profile,year:s.year});}
   function submit(k,text,item=null){
     text=String(text).trim().slice(0,1000);if(!text)return;
     const s=state[k];ensureContext(s);s.messages.push({role:'user',text,item});
@@ -195,6 +452,14 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     let m=item?[{item,score:100}]:matches(text,catalog[k]);
     const profile=k==='student'&&!item?getStudyProfile(text):null, year=k==='student'&&!item?getYear(text):null, n=normalize(text);
     const directQuestion=/[?]/.test(text)||/^(ce|cum|unde|cand|cat|care|pot|merita|what|how|where|when|which|can|should)\b/.test(n);
+    if(k==='student'&&s.profile&&!profile&&!item&&!directQuestion&&/\b(studiez|specializarea mea este|specializarea este|i study|my major is)\b/.test(n)){
+      const correction=captureSubject(k,s,text,catalog.student[0],false);
+      if(correction.subject?.kind==='study'){
+        s.profile=null;s.route=null;s.subjectActive=false;s.active=catalog.student[0];
+        contextSubjectReply(k,s,s.active,correction.subject,'overview');render(k,true);return;
+      }
+    }
+    if(contextualTurn(k,s,text,item,m,directQuestion,profile)){render(k,true);return;}
     // A weak lexical match to a different question must not derail a current conversation.
     if(s.active&&!item&&!directQuestion&&m.length&&m[0].score<50)m=[];
     if(k==='student'&&s.profile&&!profile&&!item&&!directQuestion&&/\b(informatica|inginerie|economie|drept|medicina|geografie|matematica|sociologie|litere|arhitectura|biologie|chimie|istorie|computer science|engineering|economics|law|medicine)\b/.test(n)&&(/\b(studiez|specializare|facultate|study|degree|anul|year)\b/.test(n))){
@@ -271,6 +536,18 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
         }
         if(msg.type==='continuation'&&!msg.step)appendOptions(bubble,k,msg.options,msg===s.messages.at(-1));
         const details=el('details','dialog-sources');details.append(el('summary','',ui('sources')),el('p','',ui('refs')));let link=el('a','',ui('sources'));link.href='#surse';details.append(link);bubble.append(details);
+      }else if(msg.type==='subjectClarify'){
+        bubble.append(el('p','',lang()==='ro'?'Ca să nu aleg eu în locul tău, spune-mi o singură profesie sau specializare pe care vrei să o analizăm mai întâi. Poate fi și una pe care nu o avem în catalog.':'Rather than choosing for you, tell me one occupation or field of study to explore first. It can be one not in our catalogue.'));
+      }else if(msg.type==='parentOccupation'||msg.type==='subjectDialogue'){
+        const [answer,probe]=contextualText(msg);
+        bubble.append(el('p','',answer),el('p','dialog-probe',probe));
+        if(msg===s.messages.at(-1)&&(msg.focus==='overview'||msg.focus==='next'||msg.focus==='tasks'||msg.focus==='detail')){
+          const choices=el('div','dialog-question-list');
+          for(const [ro,en] of [['Activități','Work tasks'],['Competențe','Skills'],['Studii necesare','Required training'],['Perspective profesionale','Career prospects']]){
+            const choice=lang()==='ro'?ro:en;choices.append(btn(choice,()=>submit(k,choice)));
+          }bubble.append(choices);
+        }
+        const details=el('details','dialog-sources');details.append(el('summary','',ui('sources')),el('p','',ui('refs')));const link=el('a','',ui('sources'));link.href='#surse';details.append(link);bubble.append(details);
       }else if(msg.type==='outlookFollow'){
         if(msg.facts?.field)bubble.append(el('p','',ui('facts')+' '+ui('fieldLabel')+': '+msg.facts.field[lang()]+'.'));
         if(msg.stage===1){

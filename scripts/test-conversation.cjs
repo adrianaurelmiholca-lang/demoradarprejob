@@ -14,7 +14,7 @@ reset('student');x.submit('student','Sunt anul II la geografie. După licență 
 reset('student');x.submit('student','Sunt la facultate si ma gandesc sa fac bani din toamna');assert.equal(x.state.student.messages[1].type,'clarify');
 reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[0]);x.submit('student','psihologie anul 2');let reply=x.state.student.messages[3];assert.equal(reply.type,'profile');assert.equal(reply.profile.id,'STUDY-PSYCHOLOGY-RO');assert.equal(reply.year,2);assert.equal(reply.profile.routes.length,4);assert(reply.profile.sources.length>=2);x.submit('student','psihologie clinică');reply=x.state.student.messages[5];assert.equal(reply.type,'profileRoute');assert.equal(reply.route.id,'clinical');assert.equal(reply.profile.id,'STUDY-PSYCHOLOGY-RO');
 reset('student');x.submit('student','Sunt în anul II la psihologie. Ce pot să fac după ce termin facultatea?');reply=x.state.student.messages[1];assert.equal(reply.type,'profile');assert.equal(reply.year,2);
-reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[0]);x.submit('student','informatică anul 2');assert.equal(x.state.student.messages[3].type,'missingProfile');
+reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[0]);x.submit('student','informatică anul 2');assert.equal(x.state.student.messages[3].type,'subjectDialogue');assert.equal(x.state.student.messages[3].subject.label.ro,'informatică');
 assert.equal((html.match(/class="dialog-model perspective-page"/g)||[]).length,3);assert.equal((html.match(/<section\b/g)||[]).length,11);assert.equal((html.match(/<\/section>/g)||[]).length,11);assert.equal((html.match(/data-dialog="(cariera|student|parinte)"/g)||[]).length,3);assert(!js.includes('fetch('));assert(!js.includes('localStorage'));assert(!js.includes('sessionStorage'));assert(!js.includes('innerHTML'));
 console.log(`PASS ${count} întrebări RO/EN (90 potriviri exacte), selecții B/C, continuare, reformulare, ambiguitate, necunoscut, fișă documentată Psihologie, context an II, ramificație clinică, specializare fără fișă, structură și lipsa stocării/transmiterii în codul dialogului`);
 
@@ -59,7 +59,7 @@ x.submit('student','Psihologie clinică');assert.equal(latest('student').type,'p
 x.submit('student','Ce pot face pentru practică?');assert.equal(latest('student').kind,'profilePractice');
 x.submit('student','Ce salariu aș avea?');assert.equal(latest('student').kind,'profileSalary');assert.equal(latest('student').route.id,'clinical');
 x.submit('student','Cum se obține atestatul?');assert.equal(latest('student').kind,'profileRequirements');assert.equal(latest('student').profile.id,'STUDY-PSYCHOLOGY-RO');
-x.submit('student','De fapt studiez informatică anul 2');assert.equal(latest('student').type,'missingProfile');assert.equal(x.state.student.profile,null);
+x.submit('student','De fapt studiez informatică anul 2');assert.equal(latest('student').type,'subjectDialogue');assert.equal(latest('student').subject.label.ro,'informatică');assert.equal(x.state.student.profile,null);
 reset('parinte');x.submit('parinte','Copilul nu știe ce vrea să facă');assert.equal(latest('parinte').item.id,'parinte-03');
 x.submit('parinte','Îi plac activitățile practice');assert.equal(latest('parinte').type,'continuation');
 x.submit('parinte','Merită să urmeze o școală profesională?');assert.equal(latest('parinte').item.id,'parinte-04');
@@ -122,8 +122,8 @@ assert.equal(x.resolveHome('Sunt student la psihologie și vreau să îmi găses
 assert.equal(x.resolveHome('Mai găsesc ceva de lucru la vârsta mea?'),'cariera');
 assert.equal(x.resolveHome('Ce să fac?'),null);
 reset('cariera');x.submit('cariera',homeQuestion);assert.equal(latest('cariera').item.id,'cariera-15');assert.equal(latest('cariera').futureOutlook,true);
-x.submit('cariera','electrician');assert.equal(latest('cariera').type,'outlookFollow');assert.equal(latest('cariera').facts.field.ro,'electrician');
-x.submit('cariera','Montez instalații și fac reparații');assert.equal(latest('cariera').type,'outlookFollow');assert.equal(latest('cariera').stage,2);assert(latest('cariera').options.some(q=>q.id==='cariera-14'));
+x.submit('cariera','electrician');assert.equal(latest('cariera').type,'subjectDialogue');assert.equal(latest('cariera').facts.field.ro,'electrician');assert.equal(latest('cariera').focus,'prospects');
+x.submit('cariera','Montez instalații și fac reparații');assert.equal(latest('cariera').type,'subjectDialogue');assert.equal(latest('cariera').focus,'tasks');assert(latest('cariera').facts.tasks.includes('instalații'));
 documentMock.documentElement.lang='ro';documentMock.handlers['prejob-language-changed']();
 home.querySelector('textarea').value=homeQuestion;home.handlers.submit({preventDefault(){}});
 assert.equal(renderContext.location.hash,'cariera');
@@ -136,3 +136,81 @@ assert.equal(choiceButtons.length,3);choiceButtons.find(n=>n.textContent==='STUD
 assert.equal(renderContext.location.hash,'student');assert(roots.student.textContent.includes('Ce să fac?'));
 assert.equal(home.querySelector('textarea').value,'');
 console.log('PASS intrarea principală: 90 întrebări exacte, reformulări naturale, viitorul meseriei, 3 perspective, clarificare activă și păstrarea întrebării');
+
+// Live feedback: the parent has named a profession; do not ask for it again.
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');
+x.submit('parinte','mecanic auto');
+assert.equal(latest('parinte').type,'parentOccupation');
+assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+assert.equal(latest('parinte').focus,'overview');
+for(const [question,focus] of [['Studii necesare','education'],['Clasa a VIII-a','schoolYear'],['București','location'],['Care sunt perspectivele profesionale?','prospects'],['Ce salariu ar avea?','salary'],['Activități','activity']]){
+ x.submit('parinte',question);
+ assert.equal(latest('parinte').type,'parentOccupation',question);
+ assert.equal(latest('parinte').focus,focus,question);
+ assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+}
+x.submit('parinte','electrician');assert.equal(latest('parinte').occupation.label.ro,'electrician');
+reset('parinte');x.submit('parinte','Copilul meu nu știe ce vrea să facă.');x.submit('parinte','calculator și mecanica auto');assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');x.submit('parinte','Nu vrea mecanic auto');assert.notEqual(latest('parinte').type,'parentOccupation');
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');x.submit('parinte','mecanic auto sau electrician');assert.notEqual(latest('parinte').type,'parentOccupation');
+reset('cariera');x.submit('cariera',homeQuestion);x.submit('cariera','mecanic auto');assert.equal(latest('cariera').facts.field.ro,'mecanic auto');
+ui.state.parinte= x.newConversation();
+ui.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');ui.submit('parinte','mecanic auto');
+let lastParent=()=>findClass(roots.parinte,'dialog-transcript').lastElementChild.textContent;
+assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('diagnoza electronică'));assert(!lastParent().includes('fără a identifica profesia'));
+ui.submit('parinte','Studii necesare');assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('În ce clasă'));
+ui.submit('parinte','Perspective profesionale');assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('Nu am aici date actualizate'));
+documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();assert(lastParent().includes('automotive mechanic'));
+console.log('PASS profesia comunicată de părinte: mecanic auto, activități, studii, clasă, localitate, perspective, salarii, schimbarea profesiei, ambiguitate, negație și RO/EN');
+
+// SOLON reusable context matrix. These labels include entries not in the local
+// occupation catalogue. No occupation × question answer table is generated.
+const professions=['mecanic auto','electrician','instalator','sudor','programator','bucătar','contabil','șofer','asistent medical','medic','arhitect','coafor','analist de date','tehnician dentar','operator CNC','designer grafic','tehnician veterinar','specialist securitate cibernetică'];
+const starts={
+ cariera:'Ce o să fie peste 5 ani cu meseria mea?',
+ student:'Diploma mea va fi suficientă pentru angajare?',
+ parinte:'Copilul meu vrea o profesie pe care nu o cunosc.'
+};
+let variants=0;
+for(const k of Object.keys(starts)){
+ for(const name of professions){
+  reset(k);
+  x.submit(k,starts[k]);x.submit(k,name);
+  assert(['subjectDialogue','parentOccupation'].includes(latest(k).type),k+' '+name);
+  assert.equal(latest(k).subject.label.ro,name,k+' '+name);
+  assert.equal(latest(k).subject.verified,false);
+  for(const [question,focus] of [['Activități','activity'],['Ce competențe sunt utile?','skills'],['Studii necesare','education'],['Ce salariu?','salary'],['Perspective profesionale','prospects'],['Cum găsesc un internship?','job']]){
+   x.submit(k,question);
+   assert.equal(latest(k).subject?.label.ro,name,k+' '+name+' '+question);
+   assert.equal(latest(k).focus,focus,k+' '+name+' '+question);
+   variants++;
+  }
+ }
+}
+reset('student');x.submit('student','Ce fac după facultate?');x.submit('student','bioinformatică');assert.equal(latest('student').subject.label.ro,'bioinformatică');assert.equal(latest('student').subject.kind,'study');assert.equal(latest('student').subject.origin,'visitor');
+x.submit('student','anul 2');assert.equal(latest('student').focus,'studyYear');assert.equal(latest('student').facts.year,2);
+x.submit('student','Competențe');assert.equal(latest('student').subject.label.ro,'bioinformatică');
+x.submit('student','Studiez drept');assert.equal(latest('student').subject.label.ro,'drept');
+reset('student');x.submit('student','Ce fac după facultate?');x.submit('student','psihologie anul II');assert.equal(latest('student').type,'profile');
+x.submit('student','De fapt studiez bioinformatică');assert.equal(latest('student').subject.label.ro,'bioinformatică');assert.equal(x.state.student.profile,null);
+reset('parinte');x.submit('parinte',starts.parinte);x.submit('parinte','mecanic auto sau electrician');assert.equal(latest('parinte').type,'subjectClarify');
+x.submit('parinte','electrician');assert.equal(latest('parinte').subject.label.ro,'electrician');
+x.submit('parinte','Nu vrea electrician');assert.equal(latest('parinte').type,'subjectClarify');assert(!x.state.parinte.facts.subject);
+x.submit('parinte','designer grafic');assert.equal(latest('parinte').subject.label.ro,'designer grafic');
+reset('cariera');x.submit('cariera','Salut');assert.equal(latest('cariera').type,'noMatch');
+reset('cariera');x.submit('cariera',starts.cariera);x.submit('cariera','nu știu încă');assert.notEqual(latest('cariera').type,'subjectDialogue');
+assert.equal(x.resolveHome('Sunt mecanic auto'),'cariera');
+// Rendering: visitor labels are acknowledged but never presented as verified records.
+documentMock.documentElement.lang='ro';ui.state.cariera=x.newConversation();ui.submit('cariera',starts.cariera);ui.submit('cariera','tehnician dentar');
+const lastCareer=()=>findClass(roots.cariera,'dialog-transcript').lastElementChild.textContent;
+assert(lastCareer().includes('tehnician dentar'));assert(lastCareer().includes('nu am o fișă verificată'));
+ui.submit('cariera','Ce venit aș avea?');assert(lastCareer().includes('tehnician dentar'));assert(lastCareer().includes('Nu am salarii verificate'));
+documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();assert(lastCareer().includes('tehnician dentar'));assert(lastCareer().includes('no verified wage figures'));
+console.log('PASS '+variants+' corelări generate automat (18 profesii × 3 module × 6 intenții), câmp deschis, specializare neverificată, schimbare, negație, ambiguitate, RO/EN');
+reset('cariera');x.submit('cariera','Cum pot câștiga mai mulți bani?');x.submit('cariera','analist de date');assert.equal(latest('cariera').focus,'salary');
+x.submit('cariera','10 ani');assert.equal(latest('cariera').focus,'detail');assert.equal(latest('cariera').facts.years,10);assert.equal(latest('cariera').subject.label.ro,'analist de date');
+x.submit('cariera','Competențe');assert.equal(latest('cariera').subject.label.ro,'analist de date');
+x.submit('cariera','Analiză cu Excel');assert.equal(latest('cariera').focus,'detail');assert.equal(latest('cariera').facts.detail.kind,'skillGoal');
+reset('parinte');x.submit('parinte',starts.parinte);x.submit('parinte','mecanic auto');x.submit('parinte','Activități');x.submit('parinte','Îi plac mașinile');assert.equal(latest('parinte').focus,'detail');assert.equal(latest('parinte').facts.detail.kind,'activityInterest');
+reset('student');x.submit('student','Ce fac după facultate?');x.submit('student','bioinformatică anul 2');x.submit('student','Competențe');x.submit('student','Un proiect la universitate');assert.equal(latest('student').focus,'detail');assert.equal(latest('student').facts.detail.kind,'project');
+console.log('PASS răspunsuri scurte la întrebări de continuare, experiență, obiectiv de competență, interes și proiect');
