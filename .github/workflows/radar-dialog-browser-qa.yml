@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "75c2d659ad5a6c6629aa6af2ce8797cbc2e6fc9f"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "45ce177144248a629341a43466d4fd6ec9d285e6"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0

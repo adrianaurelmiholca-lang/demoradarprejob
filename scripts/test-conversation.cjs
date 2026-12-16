@@ -214,3 +214,7 @@ x.submit('cariera','Analiză cu Excel');assert.equal(latest('cariera').focus,'de
 reset('parinte');x.submit('parinte',starts.parinte);x.submit('parinte','mecanic auto');x.submit('parinte','Activități');x.submit('parinte','Îi plac mașinile');assert.equal(latest('parinte').focus,'detail');assert.equal(latest('parinte').facts.detail.kind,'activityInterest');
 reset('student');x.submit('student','Ce fac după facultate?');x.submit('student','bioinformatică anul 2');x.submit('student','Competențe');x.submit('student','Un proiect la universitate');assert.equal(latest('student').focus,'detail');assert.equal(latest('student').facts.detail.kind,'project');
 console.log('PASS răspunsuri scurte la întrebări de continuare, experiență, obiectiv de competență, interes și proiect');
+documentMock.documentElement.lang='ro';ui.state.parinte=x.newConversation();ui.submit('parinte',starts.parinte);ui.submit('parinte','designer grafic');
+assert(lastParent().includes('nu am o fișă verificată'));assert(lastParent().includes('viitorul copilului'));
+ui.submit('parinte','Perspective profesionale');assert(!lastParent().includes('Am notat'));assert(lastParent().includes('Nu am date actualizate'));assert(lastParent().includes('designer grafic'));
+console.log('PASS limită documentară semnalată la identificare și contextual la date, fără repetarea aceleiași introduceri');
