@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "6e2790baa0172b8cd105b7cb4de7f3934719144c"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "eff0241b1b25a1118b3c025d3d23f94028b72533"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
@@ -75,7 +75,8 @@ jobs:
             await say('parinte','Merită să urmeze o școală profesională?');await check('parinte','traseu profesional');
             await say('parinte','Nu știm exact');await check('parinte','Comparați');
             await say('parinte','Ce liceu ar trebui să aleagă copilul meu?');await check('parinte','liceului');
-            await say('parinte','Mai degrabă activități practice');await check('parinte','Comparați');
+            await say('parinte','Mai degrabă activități practice');await check('parinte','Comparați');await check('parinte','Am reținut interesul');
+            assert.equal(await page.evaluate(()=>{const r=document.querySelector('[data-dialog="parinte"] textarea').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1}),true,'Mobile composer should remain visible');
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
             assert.equal(errors.length,0,errors.join('\n'));
             await page.screenshot({path:'browser-evidence/parinte-mobile.png'});
