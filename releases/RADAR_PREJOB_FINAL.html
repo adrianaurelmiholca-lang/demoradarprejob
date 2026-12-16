@@ -346,13 +346,19 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
   function contextualTurn(k,s,text,item,m,directQuestion,profile){
     if(item||k==='student'&&(profile||s.profile))return false;
     const n=normalize(text);
-    const target=m.length&&!isAmbiguous(m)&&m[0].score>=50?m[0].item:null;
+    const lexicalFocus=occupationFocus(text);
+    // The question asked by ALIRA defines the expected answer slot. If a
+    // visitor supplies an activity or interest, do not misread the word
+    // "activities" or "tasks" in that reply as another question.
+    const expectedActivity=['tasks','activityInterest','skillGoal','project','outcome','trainingGoal'].includes(s.subjectPending);
+    const activityAnswer=!!(s.active&&expectedActivity&&!directQuestion&&(!lexicalFocus||lexicalFocus==='activity')&&relationMatches(text).length);
+    const target=!activityAnswer&&m.length&&!isAmbiguous(m)&&m[0].score>=50?m[0].item:null;
     const topic=subjectTopic(k,s,target);
     // Exact catalog questions still follow their approved intent. Free replies and
     // contextual follow-ups reuse the current subject rather than guessing a new question.
     if(!subjectPolicy[topic.id])return false;
-    let focus=occupationFocus(text);
-    const result=captureSubject(k,s,text,topic,directQuestion);
+    let focus=activityAnswer?null:lexicalFocus;
+    const result=activityAnswer&&!/\b(sunt|lucrez ca|studiez|vrea sa devina|vrea sa fie|i work as|i study)\b/.test(n)?{subject:null}:captureSubject(k,s,text,topic,directQuestion);
     if(result.ambiguous&&(!directQuestion||!target)){
       s.active=topic;s.subjectPending='subject';
       addReply(k,{type:'subjectClarify'});return true;

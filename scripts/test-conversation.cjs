@@ -261,3 +261,24 @@ console.log('PASS dialog progresiv: nu solicită din nou activitățile sau inst
 documentMock.documentElement.lang='ro';ui.state.student=x.newConversation();ui.submit('student','Ce fac după facultate?');ui.submit('student','psihologie anul II');ui.submit('student','Ce pot face pentru practică?');ui.submit('student','Am făcut chestionare și interviuri');
 ui.submit('student','Următorul pas');assert(lastStudent().includes('Punctul de plecare: Psihologie'));assert(lastStudent().includes('conversația din pilot se șterge la reîncărcare'));assert(lastStudent().includes('Surse și detalii'));
 console.log('PASS recapitulare relațională a profilului documentat și transparența revenirii fără memorie persistentă');
+const familyExamples=[
+ ['analysis','Analizez date și fac rapoarte'],
+ ['technical','Montez instalații și fac reparații'],
+ ['organisation','Organizez rute și stocuri'],
+ ['research','Am făcut chestionare și interviuri'],
+ ['communication','Prezint idei clienților'],
+ ['digital','Scriu scripturi și automatizez sarcini'],
+ ['creative','Desenez și creez ilustrații'],
+ ['practical','Îmi plac activitățile practice']
+];
+let relationCases=0;
+for(const k of ['cariera','student','parinte'])for(const [id,t] of familyExamples){
+ ui.state[k]=x.newConversation();
+ if(k==='cariera'){ui.submit(k,starts.cariera);ui.submit(k,'specialist servicii');}
+ if(k==='student'){ui.submit(k,'Ce fac după facultate?');ui.submit(k,'bioinformatică anul 2');ui.submit(k,'Competențe');}
+ if(k==='parinte'){ui.submit(k,starts.parinte);ui.submit(k,'designer industrial');ui.submit(k,'Activități');}
+ ui.submit(k,t);
+ const found=ui.state[k].facts.relations?.at(-1)?.ids||[];
+ assert(found.includes(id),k+' '+id+' '+JSON.stringify(found));relationCases++;
+}
+console.log('PASS '+relationCases+' corelări de activități reale; răspunsul la întrebarea anterioară are prioritate asupra unei potriviri lexicale');

@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "b2a9da14a9cdfba4a0f1a8e2253749b129530fe9"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "8ccad7b5c65f5d56b77c4fb9d5eb33d03590e941"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
@@ -150,6 +150,9 @@ jobs:
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
             assert.equal(errors.length,0,errors.join('\n'));
             await page.screenshot({path:'browser-evidence/relational-parent.png'});
+            await page.goto(base+'#cariera');await root('cariera').locator('.dialog-reset').click();
+            await say('cariera','Ce o să fie peste 5 ani cu meseria mea?');await say('cariera','specialist servicii');
+            await say('cariera','Scriu scripturi și automatizez sarcini');await check('cariera','descompunerea problemelor și utilizarea instrumentelor digitale');
             await browser.close();
             console.log('PASS real Chromium: all 3 modules, six exchanges each, context retention, sources, reset, desktop/mobile, no horizontal overflow or JavaScript runtime errors');
           })().catch(e=>{console.error(e);process.exit(1)});
