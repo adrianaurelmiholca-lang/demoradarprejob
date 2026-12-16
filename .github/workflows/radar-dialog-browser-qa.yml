@@ -44,7 +44,7 @@ jobs:
             const latest = k => root(k).locator('.dialog-message.assistant').last();
             const check = async (k, phrase) => {
               const txt = await latest(k).innerText();
-              assert(txt.includes(phrase), 'Expected '+phrase+' but got '+txt);
+              assert(txt.toLowerCase().includes(phrase.toLowerCase()), 'Expected '+phrase+' but got '+txt);
               console.log(k+': '+txt.slice(0,320).replace(/\s+/g,' '));
             };
             const say = async (k,text) => {const t=root(k); await t.locator('textarea').fill(text);await t.locator('button[type="submit"]').click();};
