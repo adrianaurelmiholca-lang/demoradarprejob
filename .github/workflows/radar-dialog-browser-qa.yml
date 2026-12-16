@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "eff0241b1b25a1118b3c025d3d23f94028b72533"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "66a5ba9d67ecc05dab95f60babc8c7ab8ed49c80"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
@@ -48,6 +48,28 @@ jobs:
               console.log(k+': '+txt.slice(0,320).replace(/\s+/g,' '));
             };
             const say = async (k,text) => {const t=root(k); await t.locator('textarea').fill(text);await t.locator('button[type="submit"]').click();};
+            // Actual visitor report: free-text question on the main page.
+            await home.locator('textarea').fill('ce o sa fie peste 5 ani cu meseria mea ?');
+            await home.locator('button[type="submit"]').click();
+            await root('cariera').waitFor({state:'visible'});
+            assert(page.url().endsWith('#cariera'));
+            await check('cariera','Ce meserie ai în prezent?');
+            await say('cariera','electrician');await check('cariera','electrician');await check('cariera','activități');
+            await say('cariera','Montez instalații și fac reparații');await check('cariera','trei unghiuri');
+            await page.screenshot({path:'browser-evidence/home-outlook.png'});
+            await root('cariera').locator('.dialog-reset').click();
+            await page.goto(base+'#acasa');
+            // Unknown perspective must request a visible choice and preserve the original question.
+            await home.locator('textarea').fill('Ce să fac?');
+            await home.locator('button[type="submit"]').click();
+            const status=page.locator('#dialog-home-status');
+            assert((await status.innerText()).includes('păstrăm întrebarea deja scrisă'));
+            assert.equal(await status.getByRole('button').count(),3);
+            await status.getByRole('button',{name:'STUDENT',exact:true}).click();
+            await root('student').waitFor({state:'visible'});
+            assert((await root('student').locator('.dialog-message.user').last().innerText()).includes('Ce să fac?'));
+            await root('student').locator('.dialog-reset').click();
+            await page.goto(base+'#acasa');
             await home.locator('textarea').fill('Vreau să câștig mai mult');
             await home.locator('button[type="submit"]').click();
             await root('cariera').waitFor({state:'visible'});
