@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('releases/RADAR_PREJOB_FINAL.html','utf8');const js=html.match(/<script id="conversation-pilot-js">([\s\S]*?)<\/script>/)[1];const context={document:{documentElement:{lang:'ro'}},console};
 // Exercise actual matcher, conversation state and responses independently of browser rendering.
-const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,state,score,matches,isAmbiguous,branch,submit,normalize,solonGuidance,newConversation};})();',context);const x=context.test;let count=0;
+const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,state,score,matches,isAmbiguous,branch,submit,normalize,solonGuidance,newConversation,resolveHome,occupationOutlook};})();',context);const x=context.test;let count=0;
 for(const [k,items] of Object.entries(x.catalog)){
  assert.equal(items.length,15);for(const q of items){assert.equal(q.a.ro.length,3);assert.equal(q.a.en.length,3);assert.equal(x.matches(q.q.ro,items)[0].item.id,q.id);assert.equal(x.matches(q.q.en,items)[0].item.id,q.id);assert.equal(x.score(q.q.ro,q),100);assert.equal(x.score(q.q.en,q),100);x.state[k].messages=[];x.submit(k,q.q.ro,q);assert.equal(x.state[k].messages[1].item.id,q.id);assert.equal(x.state[k].messages[1].branch,0);count++;}
 }
@@ -93,7 +93,7 @@ const home=new MockElement('form');home.append(new MockElement('textarea'),new M
 const staticNodes={'#dialog-home':home,'#dialog-home-status':new MockElement('p'),'#dialog-home-note':new MockElement('p')};
 const documentMock={documentElement:{lang:'ro'},handlers:{},createElement:t=>new MockElement(t),querySelector:s=>staticNodes[s]||roots[s.match(/data-dialog="(.*?)"/)?.[1]]||null,querySelectorAll:()=>[],addEventListener(k,fn){this.handlers[k]=fn}};
 const renderContext={document:documentMock,console,location:{hash:''}};
-vm.runInNewContext(js.replace(/\}\)\(\);\s*$/,'globalThis.renderTest={submit,state,catalog};})();'),renderContext);
+vm.runInNewContext(js.replace(/\}\)\(\);\s*$/,'globalThis.renderTest={submit,state,catalog,resolveHome};})();'),renderContext);
 const ui=renderContext.renderTest;
 ui.submit('cariera','Vreau să câștig mai mult');assert(roots.cariera.textContent.includes('negocierea salariului'));
 ui.submit('cariera','Lucrez în logistică de 12 ani');assert(roots.cariera.textContent.includes('12 ani de experiență'));
@@ -109,3 +109,30 @@ function findClass(n,cls){return n.className===cls?n:n.children.map(x=>findClass
 findClass(roots.cariera,'dialog-reset').handlers.click();
 assert.equal(ui.state.cariera.messages.length,0);assert(roots.cariera.textContent.includes('How can I help?'));
 console.log('PASS randare mesaje și context, opțiuni, surse, RO/EN, conversație nouă (DOM simulat)');
+
+// Home entry regression: the exact real-world paraphrase must launch a relevant dialogue.
+for(const [k,items] of Object.entries(x.catalog)){
+ for(const q of items){assert.equal(x.resolveHome(q.q.ro),k,q.id);assert.equal(x.resolveHome(q.q.en),k,q.id);}
+}
+const homeQuestion='ce o sa fie peste 5 ani cu meseria mea ?';
+assert.equal(x.resolveHome(homeQuestion),'cariera');
+assert.equal(x.resolveHome('Ce se va întâmpla cu profesia mea în viitor?'),'cariera');
+assert.equal(x.resolveHome('Ce o să fie cu meseria copilului meu peste 5 ani?'),'parinte');
+assert.equal(x.resolveHome('Sunt student la psihologie și vreau să îmi găsesc un job'),'student');
+assert.equal(x.resolveHome('Mai găsesc ceva de lucru la vârsta mea?'),'cariera');
+assert.equal(x.resolveHome('Ce să fac?'),null);
+reset('cariera');x.submit('cariera',homeQuestion);assert.equal(latest('cariera').item.id,'cariera-15');assert.equal(latest('cariera').futureOutlook,true);
+x.submit('cariera','electrician');assert.equal(latest('cariera').type,'outlookFollow');assert.equal(latest('cariera').facts.field.ro,'electrician');
+x.submit('cariera','Montez instalații și fac reparații');assert.equal(latest('cariera').type,'outlookFollow');assert.equal(latest('cariera').stage,2);assert(latest('cariera').options.some(q=>q.id==='cariera-14'));
+documentMock.documentElement.lang='ro';documentMock.handlers['prejob-language-changed']();
+home.querySelector('textarea').value=homeQuestion;home.handlers.submit({preventDefault(){}});
+assert.equal(renderContext.location.hash,'cariera');
+assert(roots.cariera.textContent.includes('Ce meserie ai în prezent?'));
+assert(roots.cariera.textContent.includes('Nu putem prezice cu certitudine'));
+home.querySelector('textarea').value='Ce să fac?';home.handlers.submit({preventDefault(){}});
+const clarification=staticNodes['#dialog-home-status'];assert(clarification.textContent.includes('păstrăm întrebarea deja scrisă'));
+const choiceButtons=clarification.children.find(n=>n.className==='dialog-question-list').children;
+assert.equal(choiceButtons.length,3);choiceButtons.find(n=>n.textContent==='STUDENT').handlers.click();
+assert.equal(renderContext.location.hash,'student');assert(roots.student.textContent.includes('Ce să fac?'));
+assert.equal(home.querySelector('textarea').value,'');
+console.log('PASS intrarea principală: 90 întrebări exacte, reformulări naturale, viitorul meseriei, 3 perspective, clarificare activă și păstrarea întrebării');
