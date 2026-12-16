@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "7d15df6ae225315133a34c91ee7874b64aaef6c6"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "6e2790baa0172b8cd105b7cb4de7f3934719144c"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
@@ -54,9 +54,9 @@ jobs:
             await check('cariera','negocierea salariului');
             await say('cariera','Lucrez în logistică de 12 ani');await check('cariera','12 ani de experiență');
             await say('cariera','Aș prefera să lucrez mai aproape de casă');await check('cariera','obiectivul anterior');
-            await say('cariera','Maxim 30 de minute');await check('cariera','30 minute');
+            await say('cariera','Maxim 30 de minute');await check('cariera','30 minute');await check('cariera','Am reținut timpul maxim');assert(!(await latest('cariera').innerText()).includes('20, 40'));
             await say('cariera','Ce angajatori oferă beneficii mai bune?');await check('cariera','beneficiile');
-            await say('cariera','Transport și flexibilitate');await check('cariera','pachetul complet');
+            await say('cariera','Transport și flexibilitate');await check('cariera','pachetul complet');await check('cariera','Am reținut transportul și flexibilitatea');
             await page.screenshot({path:'browser-evidence/cariera-desktop.png'});
             await root('cariera').locator('.dialog-reset').click();
             assert.equal(await root('cariera').locator('.dialog-message').count(),0);
