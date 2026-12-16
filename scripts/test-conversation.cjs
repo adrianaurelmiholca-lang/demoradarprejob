@@ -1,11 +1,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('releases/RADAR_PREJOB_FINAL.html','utf8');const js=html.match(/<script id="conversation-pilot-js">([\s\S]*?)<\/script>/)[1];const context={document:{documentElement:{lang:'ro'}},console};
 // Exercise actual matcher, conversation state and responses independently of browser rendering.
-const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,state,score,matches,isAmbiguous,branch,submit,normalize};})();',context);const x=context.test;let count=0;
+const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,state,score,matches,isAmbiguous,branch,submit,normalize,solonGuidance,newConversation};})();',context);const x=context.test;let count=0;
 for(const [k,items] of Object.entries(x.catalog)){
  assert.equal(items.length,15);for(const q of items){assert.equal(q.a.ro.length,3);assert.equal(q.a.en.length,3);assert.equal(x.matches(q.q.ro,items)[0].item.id,q.id);assert.equal(x.matches(q.q.en,items)[0].item.id,q.id);assert.equal(x.score(q.q.ro,q),100);assert.equal(x.score(q.q.en,q),100);x.state[k].messages=[];x.submit(k,q.q.ro,q);assert.equal(x.state[k].messages[1].item.id,q.id);assert.equal(x.state[k].messages[1].branch,0);count++;}
 }
-function reset(k){Object.assign(x.state[k],{messages:[],active:null,branch:null,probeAnswered:false})}
+function reset(k){x.state[k]=x.newConversation()}
 reset('cariera');x.submit('cariera','Vreau o marire si o discutie de negociere cu seful');assert.equal(x.state.cariera.messages[1].item.id,'cariera-13');assert.equal(x.state.cariera.messages[1].branch,2);
 reset('cariera');x.submit('cariera','Caut ceva dupa serviciu, doar in weekend');assert.equal(x.state.cariera.messages[1].item.id,'cariera-05');assert.equal(x.state.cariera.messages[1].branch,1);
 reset('cariera');x.submit('cariera','asdf gibberish 123');assert.equal(x.state.cariera.messages[1].type,'noMatch');
@@ -17,3 +17,95 @@ reset('student');x.submit('student','Sunt în anul II la psihologie. Ce pot să 
 reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[0]);x.submit('student','informatică anul 2');assert.equal(x.state.student.messages[3].type,'missingProfile');
 assert.equal((html.match(/class="dialog-model perspective-page"/g)||[]).length,3);assert.equal((html.match(/<section\b/g)||[]).length,11);assert.equal((html.match(/<\/section>/g)||[]).length,11);assert.equal((html.match(/data-dialog="(cariera|student|parinte)"/g)||[]).length,3);assert(!js.includes('fetch('));assert(!js.includes('localStorage'));assert(!js.includes('sessionStorage'));assert(!js.includes('innerHTML'));
 console.log(`PASS ${count} întrebări RO/EN (90 potriviri exacte), selecții B/C, continuare, reformulare, ambiguitate, necunoscut, fișă documentată Psihologie, context an II, ramificație clinică, specializare fără fișă, structură și lipsa stocării/transmiterii în codul dialogului`);
+
+// Multi-turn SOLON-local regression checks: every approved question gets a useful
+// first explanation and a related continuation, not a one-clarification dead end.
+const latest=k=>x.state[k].messages.at(-1);
+for(const [k,items] of Object.entries(x.catalog)){
+ for(const q of items){
+  const g=x.solonGuidance[q.id];assert(g);
+  assert(g.intro.ro.length>60&&g.intro.en.length>60&&g.step.ro.length>60&&g.step.en.length>60);
+  assert(g.next.ro.endsWith('?')&&g.next.en.endsWith('?'));assert(g.related.length>=2);
+  assert(g.related.every(id=>items.some(item=>item.id===id)));
+  reset(k);
+  x.submit(k,q.q.ro,q);assert.equal(latest(k).type,'intent');
+  x.submit(k,'Aș vrea să detaliem');assert.equal(latest(k).type,'continuation',q.id);
+  assert.equal(latest(k).item.id,q.id);assert.equal(latest(k).step,true);
+  x.submit(k,'Nu știu încă');assert.equal(latest(k).type,'continuation',q.id);
+  assert(latest(k).options.length>=2);
+  const related=latest(k).options[0];
+  x.submit(k,related.q.ro,related);assert.equal(latest(k).type,'intent');
+  assert.equal(latest(k).previous.id,q.id);
+  x.submit(k,'Aș vrea să continui');assert.equal(latest(k).type,'continuation');
+  assert(x.state[k].topics.some(item=>item.id===q.id));
+ }
+}
+// Cross-intent career example, with acquired facts and an additional objective.
+reset('cariera');x.submit('cariera','Vreau să câștig mai mult');assert.equal(latest('cariera').item.id,'cariera-01');
+x.submit('cariera','Lucrez în logistică de 12 ani');assert.equal(latest('cariera').type,'continuation');
+assert.equal(latest('cariera').facts.field.ro,'logistică');assert.equal(latest('cariera').facts.years,12);
+x.submit('cariera','Aș prefera să rămân, dar să lucrez mai aproape de casă');assert.equal(latest('cariera').item.id,'cariera-06');assert.equal(latest('cariera').previous.id,'cariera-01');
+assert.equal(latest('cariera').facts.years,12);
+x.submit('cariera','Maxim 30 de minute');assert.equal(latest('cariera').type,'continuation');assert.equal(latest('cariera').facts.commute,30);
+x.submit('cariera','Ce angajatori oferă beneficii mai bune?');assert.equal(latest('cariera').item.id,'cariera-12');
+x.submit('cariera','Transport și flexibilitate');assert.equal(latest('cariera').type,'continuation');
+assert.equal(latest('cariera').facts.field.ro,'logistică');assert.equal(latest('cariera').facts.commute,30);
+assert(x.state.cariera.messages.length===12);
+assert.equal(x.state.student.messages.length,10,'module state must remain isolated');
+// Documented study profile continues across route, practice and salary prompts.
+reset('student');x.submit('student','Ce fac după facultate?');assert.equal(latest('student').item.id,'student-01');
+x.submit('student','Psihologie anul II');assert.equal(latest('student').type,'profile');
+x.submit('student','Psihologie clinică');assert.equal(latest('student').type,'profileRoute');
+x.submit('student','Ce pot face pentru practică?');assert.equal(latest('student').kind,'profilePractice');
+x.submit('student','Ce salariu aș avea?');assert.equal(latest('student').kind,'profileSalary');assert.equal(latest('student').route.id,'clinical');
+x.submit('student','Cum se obține atestatul?');assert.equal(latest('student').kind,'profileRequirements');assert.equal(latest('student').profile.id,'STUDY-PSYCHOLOGY-RO');
+x.submit('student','De fapt studiez informatică anul 2');assert.equal(latest('student').type,'missingProfile');assert.equal(x.state.student.profile,null);
+reset('parinte');x.submit('parinte','Copilul nu știe ce vrea să facă');assert.equal(latest('parinte').item.id,'parinte-03');
+x.submit('parinte','Îi plac activitățile practice');assert.equal(latest('parinte').type,'continuation');
+x.submit('parinte','Merită să urmeze o școală profesională?');assert.equal(latest('parinte').item.id,'parinte-04');
+x.submit('parinte','Nu știm exact');assert.equal(latest('parinte').type,'continuation');
+x.submit('parinte','Ce liceu ar trebui să aleagă copilul meu?');assert.equal(latest('parinte').item.id,'parinte-01');
+x.submit('parinte','Mai degrabă activități practice');assert.equal(latest('parinte').type,'continuation');
+assert.equal(x.state.parinte.messages.length,12);
+console.log('PASS 45 dialoguri a câte 5 schimburi; scenarii de 6–7 schimburi CARIERĂ/STUDENT/PĂRINTE; păstrarea contextului și limite documentare; separare module');
+
+reset('cariera');x.submit('cariera','Cum pot câștiga mai mulți bani?');x.submit('cariera','Lucrez în transport');x.submit('cariera','negociere');assert.equal(latest('cariera').item.id,'cariera-13');assert.equal(latest('cariera').previous.id,'cariera-01');
+console.log('PASS răspuns scurt, intenție corelată, timp maxim deplasare');
+
+// Render the real dialogue script with a small DOM stand-in. This checks the
+// generated text, related choices, source links, reset and language switching;
+// it is not a real browser or visual/layout test.
+class MockElement {
+ constructor(tag){this.tagName=tag;this.children=[];this.handlers={};this.attributes={};this.value='';this._text='';}
+ set textContent(t){this._text=String(t);this.children=[]}
+ get textContent(){return this._text+this.children.map(n=>n.textContent).join(' ')}
+ append(...nodes){this.children.push(...nodes)}
+ replaceChildren(...nodes){this.children=nodes;this._text=''}
+ setAttribute(k,v){this.attributes[k]=v}
+ addEventListener(k,fn){this.handlers[k]=fn}
+ querySelector(tag){return this.children.find(x=>x.tagName===tag)||this.children.map(x=>x.querySelector(tag)).find(Boolean)||null}
+ get lastElementChild(){return this.children.at(-1)}
+ focus(){}
+ scrollIntoView(){}
+}
+const roots=Object.fromEntries(['cariera','student','parinte'].map(k=>[k,new MockElement('div')]));
+const home=new MockElement('form');home.append(new MockElement('textarea'),new MockElement('button'));
+const staticNodes={'#dialog-home':home,'#dialog-home-status':new MockElement('p'),'#dialog-home-note':new MockElement('p')};
+const documentMock={documentElement:{lang:'ro'},handlers:{},createElement:t=>new MockElement(t),querySelector:s=>staticNodes[s]||roots[s.match(/data-dialog="(.*?)"/)?.[1]]||null,querySelectorAll:()=>[],addEventListener(k,fn){this.handlers[k]=fn}};
+const renderContext={document:documentMock,console,location:{hash:''}};
+vm.runInNewContext(js.replace(/\}\)\(\);\s*$/,'globalThis.renderTest={submit,state,catalog};})();'),renderContext);
+const ui=renderContext.renderTest;
+ui.submit('cariera','Vreau să câștig mai mult');assert(roots.cariera.textContent.includes('negocierea salariului'));
+ui.submit('cariera','Lucrez în logistică de 12 ani');assert(roots.cariera.textContent.includes('12 ani de experiență'));
+ui.submit('cariera','Aș prefera să lucrez mai aproape de casă');assert(roots.cariera.textContent.includes('obiectivul anterior'));
+ui.submit('cariera','Maxim 30 de minute');assert(roots.cariera.textContent.includes('30 minute'));
+ui.submit('cariera','Nu știu încă');assert(roots.cariera.textContent.includes('direcție apropiată'));
+ui.submit('student','Ce fac după facultate?');ui.submit('student','Psihologie anul II');ui.submit('student','Psihologie clinică');ui.submit('student','Ce salariu aș avea?');
+assert(roots.student.textContent.includes('Nu am valori salariale verificate'));assert(roots.student.textContent.includes('Surse și detalii'));
+documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();
+assert(roots.student.textContent.includes('I do not have verified salary figures'));
+assert(roots.cariera.textContent.includes('maximum commute: 30 minutes'));
+function findClass(n,cls){return n.className===cls?n:n.children.map(x=>findClass(x,cls)).find(Boolean)}
+findClass(roots.cariera,'dialog-reset').handlers.click();
+assert.equal(ui.state.cariera.messages.length,0);assert(roots.cariera.textContent.includes('How can I help?'));
+console.log('PASS randare mesaje și context, opțiuni, surse, RO/EN, conversație nouă (DOM simulat)');
