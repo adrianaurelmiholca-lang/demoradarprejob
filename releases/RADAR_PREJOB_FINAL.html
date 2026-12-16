@@ -145,7 +145,11 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     const options=relatedItems(item);
     // A follow-up gets useful domain-specific content rather than ending after one answer.
     if(s.phase===1){
-      addReply(k,{type:'continuation',item,branch:s.branch??0,step:true,changed:candidate!==0,facts:contextSnapshot(s),options});return;
+      let nextProbe=guide.next;
+      if(item.id==='cariera-06'&&s.facts.commute)nextProbe={ro:'Am reținut timpul maxim de deplasare. În ce zonă generală ai prefera să cauți un loc de muncă?',en:'I have noted your maximum commute. Which general area would you prefer to look in?'};
+      if(item.id==='cariera-12'&&contains(n,'transport')&&contains(n,'flexibilitate'))nextProbe={ro:'Am reținut transportul și flexibilitatea ca priorități. Ai vrea să comparăm două opțiuni de angajare după aceste criterii și venit?',en:'I have noted travel support and flexibility as priorities. Would you compare two roles using these criteria and income?'};
+      if(item.id==='student-04'&&(/\b(venit|bani|income)\b/.test(n)||/\b(experienta|practica|experience)\b/.test(n)))nextProbe={ro:'Ținând cont de această prioritate, ce interval din programul tău este disponibil pentru lucru?',en:'With that priority in mind, what part of your schedule is available for work?'};
+      addReply(k,{type:'continuation',item,branch:s.branch??0,step:true,changed:candidate!==0,facts:contextSnapshot(s),options,nextProbe});return;
     }
     // When the rules cannot identify a new detail, be transparent and give related choices.
     // These are not new factual claims or an invented interpretation of the message.
@@ -173,7 +177,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
       if(route&&(!m.length||m[0].item.id==='student-01')){s.route=route;s.phase=0;addReply(k,{type:'profileRoute',profile:s.profile,route});}
       else if(year&&!m.length&&!directQuestion){profileReply(k,s,s.profile,year);}
       else if(/\b(salariu|salarii|castig|venit|salary|pay|earn)\b/.test(n)){
-        s.phase++;addReply(k,{type:'profileContinue',kind:'profileSalary',profile:s.profile,route:s.route,year:s.year,options:[catalog.student[1],catalog.student[8],catalog.student[5]]});
+        s.phase++;addReply(k,{type:'profileContinue',kind:'profileSalary',profile:s.profile,route:s.route,year:s.year,options:[catalog.student[8],catalog.student[5],catalog.student[11]]});
       }else if(/\b(atestare|atestarea|atestat|atestatul|atestarii|reglementat|reglementata|autorizare|autorizatia|licenta profesionala|attestation|licence|licensing)\b/.test(n)){
         s.phase++;addReply(k,{type:'profileContinue',kind:'profileRequirements',profile:s.profile,route:s.route,year:s.year,options:[catalog.student[6],catalog.student[7]]});
       }else if(/\b(practica|proiect|proiecte|voluntariat|internship|placement|practice|projects)\b/.test(n)){
@@ -228,7 +232,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
           bubble.append(el('p','',guide.intro[lang()]),el('p','dialog-probe',probe));
         }else if(msg.step){
           if(msg.changed&&!a.endsWith('?'))bubble.append(el('p','',a));
-          bubble.append(el('p','',guide.step[lang()]),el('p','dialog-probe',guide.next[lang()]));
+          bubble.append(el('p','',guide.step[lang()]),el('p','dialog-probe',(msg.nextProbe||guide.next)[lang()]));
         }else{
           bubble.append(el('p','',ui(msg.short?'shortUnknown':'contextUnknown')));
         }
