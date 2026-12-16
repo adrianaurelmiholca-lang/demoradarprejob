@@ -1,0 +1,48 @@
+name: PREJOB release validation and production promotion
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'releases/**'
+      - 'deploy-final.sh'
+      - '.cpanel.yml'
+      - 'scripts/**'
+      - '.github/workflows/release-promotion.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'releases/**'
+      - 'deploy-final.sh'
+      - '.cpanel.yml'
+      - 'scripts/**'
+      - '.github/workflows/release-promotion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prejob-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/validate_releases.py
+      - run: bash -n deploy-final.sh
+      - run: bash scripts/test-deploy.sh
+
+  promote:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Promote validated commit (fast-forward only)
+        run: git push origin "${GITHUB_SHA}:refs/heads/production"
