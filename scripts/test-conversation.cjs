@@ -218,3 +218,46 @@ documentMock.documentElement.lang='ro';ui.state.parinte=x.newConversation();ui.s
 assert(lastParent().includes('nu am o fișă verificată'));assert(lastParent().includes('viitorul copilului'));
 ui.submit('parinte','Perspective profesionale');assert(!lastParent().includes('Am notat'));assert(lastParent().includes('Nu am date actualizate'));assert(lastParent().includes('designer grafic'));
 console.log('PASS limită documentară semnalată la identificare și contextual la date, fără repetarea aceleiași introduceri');
+
+// PREJOB relational chain: activity → potential skill → practical evidence
+// → training/role → labour-market questions. No skill is asserted as attained.
+documentMock.documentElement.lang='ro';
+ui.state.cariera=x.newConversation();
+ui.submit('cariera',starts.cariera);ui.submit('cariera','analist de date');
+ui.submit('cariera','Analizez date și fac rapoarte');
+let careerMsg=lastCareer();assert(careerMsg.includes('Analizez date și fac rapoarte'));assert(careerMsg.includes('interpretarea datelor și comunicarea rezultatelor'));assert(careerMsg.includes('sursa, verificările și concluziile'));assert(careerMsg.includes('ipoteză de lucru'));
+ui.submit('cariera','Competențe');assert(lastCareer().includes('interpretarea datelor'));assert(lastCareer().includes('Ce instrumente folosești'));
+ui.submit('cariera','Studii necesare');assert(lastCareer().includes('filtru'));assert(lastCareer().includes('interpretarea datelor'));
+ui.submit('cariera','Perspective profesionale');assert(lastCareer().includes('raportare sau îmbunătățirea proceselor'));assert(lastCareer().includes('Nu am aici date actualizate'));
+ui.submit('cariera','Următorul pas');assert(lastCareer().includes('Punctul de plecare: analist de date'));assert(lastCareer().includes('Un pas practic'));assert(lastCareer().includes('De verificat'));assert(lastCareer().includes('cererea locală'));
+ui.submit('cariera','Vreau să construiesc un exemplu de raport');assert(lastCareer().includes('Transformă această alegere într-un pas mic'));
+assert.equal(ui.state.cariera.facts.relations[0].ids[0],'analysis');
+ui.submit('cariera','electrician');assert(!ui.state.cariera.facts.relations,'changing subject must not transfer stale user activities');
+ui.state.parinte=x.newConversation();ui.submit('parinte',starts.parinte);ui.submit('parinte','mecanic auto');
+assert(lastParent().includes('observația tehnică'));ui.submit('parinte','Activități');ui.submit('parinte','Îi plac mașinile');
+assert(lastParent().includes('Interesul nu dovedește încă o competență'));assert(lastParent().includes('sub supravegherea unui profesionist'));
+ui.submit('parinte','Competențe');assert(lastParent().includes('identificarea cauzelor unei probleme'));
+ui.submit('parinte','Studii necesare');assert(lastParent().includes('activitate practică relevantă'));
+ui.submit('parinte','Clasa a VIII-a');ui.submit('parinte','București');ui.submit('parinte','Studii necesare');assert(!lastParent().includes('În ce clasă este copilul acum?'));
+ui.submit('parinte','Următorul pas');assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('Îi plac mașinile'));assert(lastParent().includes('Clasa a VIII-a'));
+ui.state.parinte=x.newConversation();ui.submit('parinte','Copilul nu știe ce vrea să facă');ui.submit('parinte','Îi plac activitățile practice');assert(lastParent().includes('lucrul metodic'));ui.submit('parinte','Următorul pas');assert(lastParent().includes('interesele și activitățile menționate'));
+const lastStudent=()=>findClass(roots.student,'dialog-transcript').lastElementChild.textContent;
+ui.state.student=x.newConversation();ui.submit('student','Ce fac după facultate?');ui.submit('student','bioinformatică anul 2');ui.submit('student','Competențe');ui.submit('student','Am analizat date și am făcut rapoarte');
+assert(lastStudent().includes('interpretarea datelor'));assert(lastStudent().includes('unui raport'));assert(lastStudent().includes('Ce rezultat concret'));
+ui.submit('student','Următorul pas');assert(lastStudent().includes('bioinformatică'));assert(lastStudent().includes('anul 2'));assert(lastStudent().includes('cererea locală'));
+ui.state.student=x.newConversation();ui.submit('student','Ce fac după facultate?');ui.submit('student','psihologie anul II');ui.submit('student','psihologie clinică');
+ui.submit('student','Ce pot face pentru practică?');ui.submit('student','Am făcut chestionare și interviuri');
+assert(lastStudent().includes('colectarea și interpretarea dovezilor'));assert(lastStudent().includes('Ce parte ai realizat tu personal'));assert(lastStudent().includes('Surse și detalii'));
+assert.equal(ui.state.student.profile.id,'STUDY-PSYCHOLOGY-RO');
+documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();assert(lastStudent().includes('collecting and interpreting evidence'));
+console.log('PASS relații reale CARIERĂ/STUDENT/PĂRINTE: activitate → competență de explorat → practică → formare → roluri conexe → verificare piață; plan de explorare, context, surse și RO/EN');
+documentMock.documentElement.lang='ro';ui.state.cariera=x.newConversation();ui.submit('cariera',starts.cariera);ui.submit('cariera','analist de date');ui.submit('cariera','Analizez date și fac rapoarte');
+assert(lastCareer().includes('Ce instrumente folosești'));ui.submit('cariera','Excel');
+assert(lastCareer().includes('Ce rezultat concret'));assert(!lastCareer().includes('Ce instrumente folosești'));
+ui.submit('cariera','Un raport cu indicatori verificați');assert(lastCareer().includes('criteriul tău de progres'));
+ui.submit('cariera','Perspective profesionale');assert(!lastCareer().includes('Ce două sau trei activități faci cel mai des'));
+ui.submit('cariera','Următorul pas');assert(lastCareer().includes('Analizez date și fac rapoarte'));assert(lastCareer().includes('Excel'));
+console.log('PASS dialog progresiv: nu solicită din nou activitățile sau instrumentele deja precizate și păstrează traseul rezultatului');
+documentMock.documentElement.lang='ro';ui.state.student=x.newConversation();ui.submit('student','Ce fac după facultate?');ui.submit('student','psihologie anul II');ui.submit('student','Ce pot face pentru practică?');ui.submit('student','Am făcut chestionare și interviuri');
+ui.submit('student','Următorul pas');assert(lastStudent().includes('Punctul de plecare: Psihologie'));assert(lastStudent().includes('conversația din pilot se șterge la reîncărcare'));assert(lastStudent().includes('Surse și detalii'));
+console.log('PASS recapitulare relațională a profilului documentat și transparența revenirii fără memorie persistentă');

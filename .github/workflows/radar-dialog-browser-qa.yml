@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 scripts/validate_releases.py
           node scripts/test-conversation.cjs
-          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "45ce177144248a629341a43466d4fd6ec9d285e6"
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "b2a9da14a9cdfba4a0f1a8e2253749b129530fe9"
       - name: Install pinned browser test runner
         run: |
           npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
@@ -126,6 +126,30 @@ jobs:
             await check('cariera','analist de date');await say('cariera','10 ani');await check('cariera','10 ani de experiență');
             await say('cariera','Perspective profesionale');await check('cariera','analist de date');
             assert.equal(errors.length,0,errors.join('\n'));
+            await root('cariera').locator('.dialog-reset').click();
+            await say('cariera','Ce o să fie peste 5 ani cu meseria mea?');
+            await say('cariera','analist de date');
+            await say('cariera','Analizez date și fac rapoarte');await check('cariera','interpretarea datelor și comunicarea rezultatelor');await check('cariera','sursa, verificările și concluziile');
+            await say('cariera','Excel');await check('cariera','Ce rezultat concret');assert(!(await latest('cariera').innerText()).includes('Ce instrumente folosești'));
+            await say('cariera','Perspective profesionale');await check('cariera','raportare sau îmbunătățirea proceselor');await check('cariera','Nu am aici date actualizate');
+            await root('cariera').getByRole('button',{name:'Următorul pas',exact:true}).click();
+            await check('cariera','Analizez date și fac rapoarte');await check('cariera','Excel');await check('cariera','De verificat');
+            await page.screenshot({path:'browser-evidence/relational-career.png'});
+            await page.goto(base+'#student');await root('student').locator('.dialog-reset').click();
+            await say('student','Ce fac după facultate?');await say('student','Psihologie anul II');
+            await say('student','Ce pot face pentru practică?');await say('student','Am făcut chestionare și interviuri');
+            await check('student','colectarea și interpretarea dovezilor');await check('student','Ce parte ai realizat tu personal');
+            await root('student').getByRole('button',{name:'Următorul pas',exact:true}).click();await check('student','Punctul de plecare: Psihologie');
+            await page.screenshot({path:'browser-evidence/relational-student.png'});
+            await page.goto(base+'#parinte');await root('parinte').locator('.dialog-reset').click();
+            await say('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');await say('parinte','mecanic auto');
+            await say('parinte','Activități');await say('parinte','Îi plac mașinile');
+            await check('parinte','observația tehnică');await check('parinte','Interesul nu dovedește încă o competență');await check('parinte','sub supravegherea unui profesionist');
+            await root('parinte').getByRole('button',{name:'Următorul pas',exact:true}).click();
+            await check('parinte','Punctul de plecare: mecanic auto');await check('parinte','De verificat');await check('parinte','pilot se șterge la reîncărcare');
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
+            assert.equal(errors.length,0,errors.join('\n'));
+            await page.screenshot({path:'browser-evidence/relational-parent.png'});
             await browser.close();
             console.log('PASS real Chromium: all 3 modules, six exchanges each, context retention, sources, reset, desktop/mobile, no horizontal overflow or JavaScript runtime errors');
           })().catch(e=>{console.error(e);process.exit(1)});
