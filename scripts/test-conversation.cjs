@@ -136,3 +136,29 @@ assert.equal(choiceButtons.length,3);choiceButtons.find(n=>n.textContent==='STUD
 assert.equal(renderContext.location.hash,'student');assert(roots.student.textContent.includes('Ce să fac?'));
 assert.equal(home.querySelector('textarea').value,'');
 console.log('PASS intrarea principală: 90 întrebări exacte, reformulări naturale, viitorul meseriei, 3 perspective, clarificare activă și păstrarea întrebării');
+
+// Live feedback: the parent has named a profession; do not ask for it again.
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');
+x.submit('parinte','mecanic auto');
+assert.equal(latest('parinte').type,'parentOccupation');
+assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+assert.equal(latest('parinte').focus,'overview');
+for(const [question,focus] of [['Studii necesare','education'],['Clasa a VIII-a','schoolYear'],['București','location'],['Care sunt perspectivele profesionale?','prospects'],['Ce salariu ar avea?','salary'],['Activități','activity']]){
+ x.submit('parinte',question);
+ assert.equal(latest('parinte').type,'parentOccupation',question);
+ assert.equal(latest('parinte').focus,focus,question);
+ assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+}
+x.submit('parinte','electrician');assert.equal(latest('parinte').occupation.label.ro,'electrician');
+reset('parinte');x.submit('parinte','Copilul meu nu știe ce vrea să facă.');x.submit('parinte','calculator și mecanica auto');assert.equal(latest('parinte').occupation.label.ro,'mecanic auto');
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');x.submit('parinte','Nu vrea mecanic auto');assert.notEqual(latest('parinte').type,'parentOccupation');
+reset('parinte');x.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');x.submit('parinte','mecanic auto sau electrician');assert.notEqual(latest('parinte').type,'parentOccupation');
+reset('cariera');x.submit('cariera',homeQuestion);x.submit('cariera','mecanic auto');assert.equal(latest('cariera').facts.field.ro,'mecanic auto');
+ui.state.parinte= x.newConversation();
+ui.submit('parinte','Copilul meu vrea o profesie pe care nu o cunosc.');ui.submit('parinte','mecanic auto');
+let lastParent=()=>findClass(roots.parinte,'dialog-transcript').lastElementChild.textContent;
+assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('diagnoza electronică'));assert(!lastParent().includes('fără a identifica profesia'));
+ui.submit('parinte','Studii necesare');assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('În ce clasă'));
+ui.submit('parinte','Perspective profesionale');assert(lastParent().includes('mecanic auto'));assert(lastParent().includes('Nu am aici date actualizate'));
+documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();assert(lastParent().includes('automotive mechanic'));
+console.log('PASS profesia comunicată de părinte: mecanic auto, activități, studii, clasă, localitate, perspective, salarii, schimbarea profesiei, ambiguitate, negație și RO/EN');
