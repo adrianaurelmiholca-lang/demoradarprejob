@@ -238,6 +238,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     return target||s.active||catalog[k][k==='parinte'?5:k==='cariera'?13:0];
   }
   function contextSubjectReply(k,s,item,subject,focus){
+    const priorSubject=s.facts.subject;const newSubject=!priorSubject||priorSubject.kind!==subject.kind||normalize(priorSubject.label.ro)!==normalize(subject.label.ro);
     s.facts.subject=subject;if(subject.kind==='occupation')s.facts.occupation=subject;else s.facts.study=subject;
     if(k==='cariera'&&subject.kind==='occupation')s.facts.field=subject.label;
     s.active=item;s.probeAnswered=true;s.phase++;s.subjectActive=true;s.futureOutlook=false;s.subjectFocus=focus||'overview';
@@ -247,7 +248,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
       job:k==='parinte'?null:k==='student'?'jobGoal':'locationGoal',studyYear:'role'};
     s.subjectPending=(focus==='overview'&&k==='student'&&!s.year)?'studyYear':(pendingByFocus[focus]||null);
     noteTopic(s,item);
-    addReply(k,{type:k==='parinte'?'parentOccupation':'subjectDialogue',module:k,item,occupation:subject,subject,focus:focus||'overview',facts:contextSnapshot(s),options:relatedItems(item)});
+    addReply(k,{type:k==='parinte'?'parentOccupation':'subjectDialogue',module:k,item,occupation:subject,subject,newSubject,focus:focus||'overview',facts:contextSnapshot(s),options:relatedItems(item)});
   }
   function contextualTurn(k,s,text,item,m,directQuestion,profile){
     if(item||k==='student'&&(profile||s.profile))return false;
@@ -303,9 +304,9 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
   function contextualText(msg){
     const subject=msg.subject||msg.occupation,name=subject.label[lang()],ro=lang()==='ro', k=msg.module, f=msg.facts||{}, focus=msg.focus;
     const examples=subject.examples?.[lang()];
-    const note=(subject.origin==='visitor'||subject.origin==='local-name')?(ro?'Am notat „'+name+'” ca denumire comunicată de tine; nu am o fișă verificată pentru ea. ':'I have noted “'+name+'” as the label you supplied; I do not have a verified profile for it. '):'';
+    const note=msg.newSubject&&(subject.origin==='visitor'||subject.origin==='local-name')?(ro?'Am notat „'+name+'” ca denumire comunicată de tine; nu am o fișă verificată pentru ea. ':'I have noted “'+name+'” as the label you supplied; I do not have a verified profile for it. '):'';
     const own=k==='cariera',student=k==='student',parent=k==='parinte';
-    const who=ro?(parent?'copilul':student?'traseul tău după studii':'cariera ta'):(parent?'your child':student?'your post-study pathway':'your career');
+    const who=ro?(parent?'viitorul copilului':student?'traseul tău după studii':'cariera ta'):(parent?'your child':student?'your post-study pathway':'your career');
     if(parent&&subject.kind==='occupation'&&subject.origin!=='visitor'&&!['skills','job','tasks','studyYear','detail'].includes(focus))return parentOccupationText(msg);
     let answer='',question='';
     const choose=(a,b)=>{answer=ro?a[0]:b[0];question=ro?a[1]:b[1];};
@@ -316,7 +317,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
       ['Pentru '+name+', comparăm ceea ce vrei să înveți, practica, calificarea obținută și costurile. Condițiile, autorizările și oferta actuală trebuie verificate.',parent?'În ce clasă este copilul acum?':own?'Ce competență vrei să dezvolți mai întâi?':'Ce obiectiv profesional ar trebui să sprijine formarea?'],
       ['For '+name+', compare learning goals, practical experience, qualifications and costs. Current requirements, licensing and offerings need verification.',parent?'What school year is your child in now?':own?'Which skill would you like to develop first?':'What career goal should the training support?']);
     else if(focus==='prospects')choose(
-      ['În cazul '+name+', putem explora ce activități se pot schimba odată cu tehnologia, ce competențe sunt transferabile și ce cerere ar trebui măsurată. '+(examples?'Ca punct de pornire: '+examples+'. ':'')+'Nu am date actualizate care să confirme cererea sau o predicție. ',own?'Ce două sau trei activități faci cel mai des?':'Vrei să explorăm activitățile, competențele sau traseul de formare?'],
+      ['Pentru direcția „'+name+'”, putem explora ce activități se pot schimba odată cu tehnologia, ce competențe sunt transferabile și ce cerere ar trebui măsurată. '+(examples?'Ca punct de pornire: '+examples+'. ':'')+'Nu am date actualizate care să confirme cererea sau o predicție. ',own?'Ce două sau trei activități faci cel mai des?':'Vrei să explorăm activitățile, competențele sau traseul de formare?'],
       ['For '+name+', explore how tasks might change with technology, transferable skills and what demand should be measured. '+(examples?'As a starting point: '+examples+'. ':'')+'I have no current data to confirm demand or a forecast.',own?'Which two or three tasks do you do most often?':'Would you like to explore tasks, skills or training?']);
     else if(focus==='skills')choose(
       ['Pentru '+name+', putem porni de la activitățile reale și separa cunoștințele specifice, competențele transferabile și ceea ce ar trebui învățat practic. '+(examples?'Ca exemple de activități: '+examples+'.':''),parent?'Ce activitate îl atrage pe copil?':own?'Ce știi deja să faci bine și ce ai vrea să dezvolți?':'Ce proiect sau experiență practică ai avut până acum?'],
@@ -355,6 +356,7 @@ footer{display:block;text-align:center;background:#123D46;color:#D5E0DF;padding:
     else choose(
       ['Am reținut '+name+' în discuția despre '+who+'. '+(examples?'Ca punct de pornire, putem explora '+examples+'.':'Putem explora activitățile reale, traseele posibile și competențele utile, fără să presupunem o fișă profesională verificată.')+(student&&f.year?' Ai menționat anul '+f.year+'.':''),student&&!f.year?'În ce an de studiu ești?':'Vrei să discutăm despre activități, competențe, studii sau perspective?'],
       ['I have noted '+name+' in the discussion about '+who+'. '+(examples?'As a starting point we can explore '+examples+'.':'We can explore actual tasks, possible pathways and skills without assuming a verified occupational profile.')+(student&&f.year?' You mentioned year '+f.year+'.':''),student&&!f.year?'What year are you in?':'Would you like to discuss tasks, skills, training or prospects?']);
+    if(ro&&parent){question=question.replace(/^Vrei /,'Vreți ').replace(/^Care dintre aceste direcții te interesează/,'Care dintre aceste direcții vă interesează').replace(/^Ce ai vrea /,'Ce ați vrea ');}
     return [note+answer,question];
   }
   function rememberContext(k,s,text){
