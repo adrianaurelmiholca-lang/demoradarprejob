@@ -33,6 +33,8 @@ jobs:
       - run: python3 scripts/validate_releases.py
       - run: bash -n deploy-final.sh
       - run: bash scripts/test-deploy.sh
+      - run: bash -n scripts/monitor-cpanel.sh
+      - run: bash scripts/test-monitor.sh
 
   promote:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
