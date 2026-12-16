@@ -1,0 +1,92 @@
+name: RADAR dialogue browser QA (isolated candidate)
+on:
+  push:
+    branches:
+      - qa/radar-dialog-browser-2026-12-16
+permissions:
+  contents: read
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release and conversation rules
+        run: |
+          python3 scripts/validate_releases.py
+          node scripts/test-conversation.cjs
+          test "$(git hash-object releases/RADAR_PREJOB_FINAL.html)" = "7d15df6ae225315133a34c91ee7874b64aaef6c6"
+      - name: Install pinned browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/radar-browser" --ignore-scripts --no-audit --no-fund playwright@1.55.0
+          "$RUNNER_TEMP/radar-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise candidate in Chromium on desktop and phone
+        run: |
+          mkdir -p browser-evidence
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory releases > "$RUNNER_TEMP/radar-http.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/RADAR_PREJOB_FINAL.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/radar-browser/node_modules" node <<'NODE'
+          const { chromium } = require('playwright');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            const base = 'http://127.0.0.1:8765/RADAR_PREJOB_FINAL.html';
+            const errors = [];
+            const page = await browser.newPage({viewport:{width:1280,height:900}});
+            page.on('pageerror', e => errors.push(String(e)));
+            await page.goto(base+'#acasa');
+            const home = page.locator('#dialog-home');
+            const root = k => page.locator('[data-dialog="'+k+'"]');
+            const latest = k => root(k).locator('.dialog-message.assistant').last();
+            const check = async (k, phrase) => {
+              const txt = await latest(k).innerText();
+              assert(txt.includes(phrase), 'Expected '+phrase+' but got '+txt);
+              console.log(k+': '+txt.slice(0,320).replace(/\s+/g,' '));
+            };
+            const say = async (k,text) => {const t=root(k); await t.locator('textarea').fill(text);await t.locator('button[type="submit"]').click();};
+            await home.locator('textarea').fill('Vreau să câștig mai mult');
+            await home.locator('button[type="submit"]').click();
+            await root('cariera').waitFor({state:'visible'});
+            await check('cariera','negocierea salariului');
+            await say('cariera','Lucrez în logistică de 12 ani');await check('cariera','12 ani de experiență');
+            await say('cariera','Aș prefera să lucrez mai aproape de casă');await check('cariera','obiectivul anterior');
+            await say('cariera','Maxim 30 de minute');await check('cariera','30 minute');
+            await say('cariera','Ce angajatori oferă beneficii mai bune?');await check('cariera','beneficiile');
+            await say('cariera','Transport și flexibilitate');await check('cariera','pachetul complet');
+            await page.screenshot({path:'browser-evidence/cariera-desktop.png'});
+            await root('cariera').locator('.dialog-reset').click();
+            assert.equal(await root('cariera').locator('.dialog-message').count(),0);
+            await page.goto(base+'#student');
+            await say('student','Ce fac după facultate?');await check('student','specializare');
+            await say('student','Psihologie anul II');await check('student','Psihologie');
+            await say('student','Psihologie clinică');await check('student','Psihologie clinică');
+            await say('student','Ce pot face pentru practică?');await check('student','practică universitară');
+            await say('student','Ce salariu aș avea?');await check('student','Nu am valori salariale verificate');
+            await say('student','Cum se obține atestatul?');await check('student','surs');
+            await page.screenshot({path:'browser-evidence/student-desktop.png'});
+            await page.setViewportSize({width:390,height:844});
+            await page.goto(base+'#parinte');
+            await say('parinte','Copilul nu știe ce vrea să facă');await check('parinte','explorarea');
+            await say('parinte','Îi plac activitățile practice');await check('parinte','experiențe');
+            await say('parinte','Merită să urmeze o școală profesională?');await check('parinte','traseu profesional');
+            await say('parinte','Nu știm exact');await check('parinte','Comparați');
+            await say('parinte','Ce liceu ar trebui să aleagă copilul meu?');await check('parinte','liceului');
+            await say('parinte','Mai degrabă activități practice');await check('parinte','Comparați');
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Mobile horizontal overflow');
+            assert.equal(errors.length,0,errors.join('\n'));
+            await page.screenshot({path:'browser-evidence/parinte-mobile.png'});
+            await browser.close();
+            console.log('PASS real Chromium: all 3 modules, six exchanges each, context retention, sources, reset, desktop/mobile, no horizontal overflow or JavaScript runtime errors');
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: radar-dialog-browser-evidence
+          path: browser-evidence/
+          if-no-files-found: warn
+          retention-days: 7
