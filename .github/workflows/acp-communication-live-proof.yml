@@ -1,0 +1,103 @@
+name: ACP communication live proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/acp-communication-live-proof.yml']
+  workflow_run:
+    workflows: ['PREJOB release validation and production promotion']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acp-communication-live-proof
+  cancel-in-progress: false
+jobs:
+  verify-live:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: production
+          persist-credentials: false
+      - name: Confirm production release is being served
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(git hash-object releases/ACP_SITE_FINAL.html)"
+          echo "ACP_EXPECTED_BLOB=$expected"
+          echo "ACP_PRODUCTION_COMMIT=$(git rev-parse HEAD)"
+          verified=0
+          for i in $(seq 1 12); do
+            if curl --fail --silent --show-error --location --max-time 15 -H 'Cache-Control: no-cache' https://prejob.ro/ -o /tmp/acp-live.html; then
+              live="$(git hash-object /tmp/acp-live.html)"
+              if [[ "$live" == "$expected" ]]; then
+                echo "ACP_LIVE_BLOB=$live"
+                verified=1
+                break
+              fi
+              echo "Waiting for hosting synchronization ($i/12)"
+            fi
+            if [[ "$i" != 12 ]]; then sleep 30; fi
+          done
+          [[ "$verified" == 1 ]] || { echo "ACP_LIVE_NOT_VERIFIED"; exit 1; }
+      - name: Extract public communications and content fingerprints
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import hashlib,json
+          class Publications(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.current=None
+                  self.articles=[]
+                  self.capture=None
+                  self.parts=[]
+              def handle_starttag(self,tag,attrs):
+                  attrs=dict(attrs)
+                  if tag=='article' and 'actualitate-article' in attrs.get('class','').split():
+                      self.current={'publication_id':attrs.get('data-acp-publication-id',''),'html_id':attrs.get('id',''),'blocks':[]}
+                      return
+                  if self.current is not None and tag in ('h2','h3','h4','p','li','time') and self.capture is None:
+                      self.capture=tag
+                      self.parts=[]
+                  elif self.capture is not None and tag=='br':
+                      self.parts.append(' ')
+              def handle_data(self,data):
+                  if self.capture is not None:
+                      self.parts.append(data)
+              def handle_endtag(self,tag):
+                  if self.current is None:
+                      return
+                  if self.capture==tag:
+                      value=' '.join(''.join(self.parts).split())
+                      if value:
+                          self.current['blocks'].append({'tag':tag,'text':value})
+                      self.capture=None
+                      self.parts=[]
+                  if tag=='article':
+                      self.articles.append(self.current)
+                      self.current=None
+                      self.capture=None
+          parser=Publications()
+          parser.feed(Path('/tmp/acp-live.html').read_text(encoding='utf-8-sig'))
+          assert parser.articles, 'No ACP communication article markers found'
+          for item in parser.articles:
+              blocks=item.pop('blocks')
+              title=next((x['text'] for x in blocks if x['tag'] in ('h2','h3','h4')),'')
+              assert title and len(blocks)>1,'Missing editorial title or body'
+              body='\n\n'.join(x['text'] for x in blocks if x['tag'] in ('p','li'))
+              assert body,'Missing editorial body'
+              date=next((x['text'] for x in blocks if x['tag']=='time'),'')
+              content='\n'.join(x['text'] for x in blocks)
+              item.update(title=title,body=body,date=date,fingerprint=hashlib.sha256(content.encode('utf-8')).hexdigest())
+              print('ACP_PUBLICATION_JSON='+json.dumps(item,ensure_ascii=False,separators=(',',':')))
+          print('ACP_LIVE_PUBLICATION_PROOF_OK')
+          PY
