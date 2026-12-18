@@ -1,9 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync('releases/RADAR_PREJOB_FINAL.html','utf8');const js=html.match(/<script id="conversation-pilot-js">([\s\S]*?)<\/script>/)[1];const context={document:{documentElement:{lang:'ro'}},console};
 // Exercise actual matcher, conversation state and responses independently of browser rendering.
-const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,state,score,matches,isAmbiguous,branch,submit,normalize,solonGuidance,newConversation,resolveHome,occupationOutlook};})();',context);const x=context.test;let count=0;
+const cut=js.indexOf('  function render(k,scroll=false)');assert(cut>0);vm.runInNewContext(js.slice(0,cut)+'function render(){};globalThis.test={catalog,visibleQuestions,state,score,matches,isAmbiguous,branch,submit,normalize,solonGuidance,newConversation,resolveHome,occupationOutlook};})();',context);const x=context.test;let count=0;
 for(const [k,items] of Object.entries(x.catalog)){
- assert.equal(items.length,15);for(const q of items){assert.equal(q.a.ro.length,3);assert.equal(q.a.en.length,3);assert.equal(x.matches(q.q.ro,items)[0].item.id,q.id);assert.equal(x.matches(q.q.en,items)[0].item.id,q.id);assert.equal(x.score(q.q.ro,q),100);assert.equal(x.score(q.q.en,q),100);x.state[k].messages=[];x.submit(k,q.q.ro,q);assert.equal(x.state[k].messages[1].item.id,q.id);assert.equal(x.state[k].messages[1].branch,0);count++;}
+ assert.equal(x.visibleQuestions(k).length,15);assert.equal(items.length,k==='student'?15:20);for(const q of items){assert.equal(q.a.ro.length,3);assert.equal(q.a.en.length,3);assert.equal(x.matches(q.q.ro,items)[0].item.id,q.id);assert.equal(x.matches(q.q.en,items)[0].item.id,q.id);assert.equal(x.score(q.q.ro,q),100);assert.equal(x.score(q.q.en,q),100);x.state[k].messages=[];x.submit(k,q.q.ro,q);assert.equal(x.state[k].messages[1].item.id,q.id);assert.equal(x.state[k].messages[1].branch,0);count++;}
 }
 function reset(k){x.state[k]=x.newConversation()}
 reset('cariera');x.submit('cariera','Vreau o marire si o discutie de negociere cu seful');assert.equal(x.state.cariera.messages[1].item.id,'cariera-13');assert.equal(x.state.cariera.messages[1].branch,2);
@@ -16,7 +16,7 @@ reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[
 reset('student');x.submit('student','Sunt în anul II la psihologie. Ce pot să fac după ce termin facultatea?');reply=x.state.student.messages[1];assert.equal(reply.type,'profile');assert.equal(reply.year,2);
 reset('student');x.submit('student',x.catalog.student[0].q.ro,x.catalog.student[0]);x.submit('student','informatică anul 2');assert.equal(x.state.student.messages[3].type,'subjectDialogue');assert.equal(x.state.student.messages[3].subject.label.ro,'informatică');
 assert.equal((html.match(/class="dialog-model perspective-page"/g)||[]).length,3);assert.equal((html.match(/<section\b/g)||[]).length,11);assert.equal((html.match(/<\/section>/g)||[]).length,11);assert.equal((html.match(/data-dialog="(cariera|student|parinte)"/g)||[]).length,3);assert(!js.includes('fetch('));assert(!js.includes('localStorage'));assert(!js.includes('sessionStorage'));assert(!js.includes('innerHTML'));
-console.log(`PASS ${count} întrebări RO/EN (90 potriviri exacte), selecții B/C, continuare, reformulare, ambiguitate, necunoscut, fișă documentată Psihologie, context an II, ramificație clinică, specializare fără fișă, structură și lipsa stocării/transmiterii în codul dialogului`);
+console.log(`PASS ${count} întrebări RO/EN (potriviri exacte RO/EN), selecții B/C, continuare, reformulare, ambiguitate, necunoscut, fișă documentată Psihologie, context an II, ramificație clinică, specializare fără fișă, structură și lipsa stocării/transmiterii în codul dialogului`);
 
 // Multi-turn SOLON-local regression checks: every approved question gets a useful
 // first explanation and a related continuation, not a one-clarification dead end.
@@ -67,7 +67,7 @@ x.submit('parinte','Nu știm exact');assert.equal(latest('parinte').type,'contin
 x.submit('parinte','Ce liceu ar trebui să aleagă copilul meu?');assert.equal(latest('parinte').item.id,'parinte-01');
 x.submit('parinte','Mai degrabă activități practice');assert.equal(latest('parinte').type,'continuation');assert(latest('parinte').nextProbe.ro.includes('Am reținut interesul'));
 assert.equal(x.state.parinte.messages.length,12);
-console.log('PASS 45 dialoguri a câte 5 schimburi; scenarii de 6–7 schimburi CARIERĂ/STUDENT/PĂRINTE; păstrarea contextului și limite documentare; separare module');
+console.log('PASS 55 dialoguri a câte 5 schimburi; scenarii de 6–7 schimburi CARIERĂ/STUDENT/PĂRINTE; păstrarea contextului și limite documentare; separare module');
 
 reset('cariera');x.submit('cariera','Cum pot câștiga mai mulți bani?');x.submit('cariera','Lucrez în transport');x.submit('cariera','negociere');assert.equal(latest('cariera').item.id,'cariera-13');assert.equal(latest('cariera').previous.id,'cariera-01');
 console.log('PASS răspuns scurt, intenție corelată, timp maxim deplasare');
@@ -282,3 +282,28 @@ for(const k of ['cariera','student','parinte'])for(const [id,t] of familyExample
  assert(found.includes(id),k+' '+id+' '+JSON.stringify(found));relationCases++;
 }
 console.log('PASS '+relationCases+' corelări de activități reale; răspunsul la întrebarea anterioară are prioritate asupra unei potriviri lexicale');
+
+// The public list contains five young-adult entry/re-entry examples in each targeted module.
+for(const k of ['cariera','parinte']){
+ assert.equal(x.visibleQuestions(k).filter(q=>Number(q.id.slice(-2))>=16).length,5);
+ assert.equal(new Set(x.visibleQuestions(k).map(q=>q.id)).size,15);
+}
+assert.equal(x.visibleQuestions('student').length,15);
+for(const [k,id,question] of [
+ ['cariera','cariera-16','Am 22 de ani, nici nu muncesc, nici nu studiez.'],
+ ['cariera','cariera-17','Am abandonat școala și nu lucrez.'],
+ ['cariera','cariera-18','Nu am lucrat niciodată și nu mai studiez.'],
+ ['cariera','cariera-19','Nu muncesc, nu studiez și vreau o calificare.'],
+ ['cariera','cariera-20','De mult timp nu lucrez și nu învăț.'],
+ ['parinte','parinte-16','Copilul meu nici nu învață, nici nu lucrează.'],
+ ['parinte','parinte-17','Fiul meu a abandonat școala și nu lucrează.'],
+ ['parinte','parinte-18','Fiica mea nu a lucrat niciodată și nu studiază.'],
+ ['parinte','parinte-19','Copilul meu nu învață, nu lucrează și ar vrea un curs.'],
+ ['parinte','parinte-20','Copilul meu stă acasă de mult timp, nu lucrează și nu studiază.'],
+ ['cariera','cariera-16','I am not working or studying. What should I do?'],
+ ['parinte','parinte-16','My child is neither working nor studying.']
+]){assert.equal(x.resolveHome(question),k,question);reset(k);x.submit(k,question);assert.equal(latest(k).item?.id,id,question);assert.equal(latest(k).type,'intent',question);}
+assert.equal(x.resolveHome('Sunt student, nu lucrez și studiez la facultate.'),'student');
+assert(!html.includes('id="dialog-home-note"'));assert(html.includes('data-i18n="pilot-status"'));assert(html.includes('data-i18n="pilot-privacy"'));
+for(const k of ['cariera','student','parinte']){findClass(roots[k],'dialog-reset').handlers.click();assert.equal(findClass(roots[k],'dialog-questions').children[1].children.length,15);}
+console.log('PASS 15 întrebări vizibile/modul, 5+5 exemple de reintegrare, rutare naturală RO/EN și mutarea notei în Despre PREJOB');
