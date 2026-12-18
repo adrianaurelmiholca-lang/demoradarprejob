@@ -315,3 +315,36 @@ for(const q of ['Am 15 ani','Am 17 ani și vreau să muncesc','Nu am 18 ani','Su
 for(const q of ['Am 17 ani de experiență','Am 18 ani','Copilul meu are 16 ani','Fiul meu este elev și are 17 ani','Am lucrat 15 ani','I have 13 years of experience','I am 18 years old']){ui.state.cariera=x.newConversation();ui.submit('cariera',q);assert.notEqual(ui.state.cariera.messages.at(-1).type,'safety',q);}
 for(const q of ['Am 16 ani','Sunt în pericol']){renderContext.location.hash='';home.querySelector('textarea').value=q;home.handlers.submit({preventDefault(){}});assert.equal(renderContext.location.hash,'');assert.equal(home.querySelector('textarea').value,'');assert(staticNodes['#dialog-home-status'].textContent.includes(q.includes('pericol')?'112':'18 ani'));assert(!staticNodes['#dialog-home-status'].textContent.includes(q));}
 documentMock.documentElement.lang='en';documentMock.handlers['prejob-language-changed']();assert(staticNodes['#dialog-home-status'].textContent.includes('emergency services'));assert(html.includes('id="radar-phase-brief"'));assert(html.includes('aria-describedby="radar-phase-brief"'));assert(html.includes('Phase 0 · Local dialogue, without connected AI or live data.'));console.log('PASS protecții limitate RO/EN: riscuri explicite, minor declarat, fără ecou/date persistente, rute home și modul, cazuri normale și etichetă bilingvă');
+
+// Age confirmation is a session-local UX gate, not identity or age verification.
+const ageScript=html.match(/<script id="prejob-age-js">([\s\S]*?)<\/script>/)[1];
+function gateHarness(startHash='',seed=null,lang='ro'){
+ const pages=['acasa','cariera','student','parinte','despre'].map(id=>({id,hidden:id!=='acasa'}));
+ const el=()=>({handlers:{},addEventListener(k,f){this.handlers[k]=f;},focus(){this.focused=true;}});
+ const nodes=Object.fromEntries(['prejob-age-dialog','prejob-age-message','prejob-age-confirm','prejob-age-decline','dialog-home'].map(id=>[id,el()]));
+ const box=nodes['prejob-age-dialog'];box.open=false;box.showModal=()=>{box.open=true;};box.close=()=>{box.open=false;};
+ const form=nodes['dialog-home'],field={value:''};form.querySelector=()=>field;
+ let submits=0;
+ const location={hash:startHash},storage=new Map(seed?[['prejob-age-18-confirmed',seed]]:[]);
+ const document={documentElement:{lang},getElementById:id=>nodes[id],querySelectorAll:()=>pages,querySelector:()=>({open:false}),activeElement:el(),handlers:{},addEventListener(k,fn){this.handlers[k]=fn;}};
+ const window={handlers:{},addEventListener(k,fn){this.handlers[k]=fn;},scrollTo(){}};
+ const sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+ const history={state:null,replaceState:(state,title,url)=>{location.hash=url;}};
+ function submit(){let blocked=false;form.handlers.submit({preventDefault(){blocked=true;},stopImmediatePropagation(){blocked=true;}});if(!blocked)submits++;}
+ form.requestSubmit=submit;
+ vm.runInNewContext(ageScript,{document,window,history,location,sessionStorage,console});
+ return {box,field,storage,nodes,document,location,visible:()=>pages.filter(p=>!p.hidden).map(p=>p.id),go(id){location.hash='#'+id;window.handlers.hashchange();},yes(){nodes['prejob-age-confirm'].handlers.click();},no(){nodes['prejob-age-decline'].handlers.click();},escape(){box.handlers.cancel({preventDefault(){}});},submit,submits:()=>submits};
+}
+let gate=gateHarness();assert.deepEqual(gate.visible(),['acasa']);assert(!gate.box.open);
+gate.go('despre');assert.deepEqual(gate.visible(),['despre']);assert(!gate.box.open);gate.go('acasa');
+for(const k of ['cariera','student','parinte']){gate.go(k);assert(gate.box.open);assert.deepEqual(gate.visible(),['acasa']);assert.equal(gate.location.hash,'#acasa');gate.no();assert(!gate.box.open);assert(!gate.storage.size);}
+gate.go('student');gate.escape();assert(!gate.box.open);assert.deepEqual(gate.visible(),['acasa']);
+gate.go('cariera');gate.yes();assert.deepEqual(gate.visible(),['cariera']);assert(!gate.box.open);assert.equal(gate.storage.get('prejob-age-18-confirmed'),'yes');
+for(const k of ['student','parinte']){gate.go(k);assert.deepEqual(gate.visible(),[k]);assert(!gate.box.open);}
+gate=gateHarness('#parinte');assert(gate.box.open);assert.deepEqual(gate.visible(),['acasa']);gate.yes();assert.deepEqual(gate.visible(),['parinte']);
+gate=gateHarness('#student','yes');assert(!gate.box.open);assert.deepEqual(gate.visible(),['student']);
+gate=gateHarness();gate.field.value='Ce pot studia?';gate.submit();assert(gate.box.open);assert.equal(gate.submits(),0);gate.no();assert.equal(gate.field.value,'');assert.equal(gate.submits(),0);
+gate.field.value='Ce pot studia?';gate.submit();gate.yes();assert.equal(gate.submits(),1);assert(!gate.box.open);gate.submit();assert.equal(gate.submits(),2);
+gate=gateHarness('','', 'en');gate.go('student');assert(gate.nodes['prejob-age-message'].textContent.includes('18 or over'));assert(gate.nodes['prejob-age-confirm'].textContent.includes('I confirm'));assert(gate.nodes['prejob-age-decline'].textContent.includes('under 18'));
+assert(html.includes('id="prejob-age-dialog" aria-labelledby="prejob-age-title" aria-describedby="prejob-age-message"'));
+console.log('PASS confirmare 18+: pagina principală și informațiile publice libere, trei module, link direct, refuz/Escape, o singură acceptare pe sesiune, întrebare home blocată până la confirmare, RO/EN.');
