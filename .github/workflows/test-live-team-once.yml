@@ -1,0 +1,89 @@
+name: PREJOB live team audio verification
+on:
+  push:
+    branches: ['test/live-team-20261218']
+    paths: ['.github/workflows/test-live-team-once.yml']
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Confirm exact deployed ACP release
+        run: |
+          curl --fail --silent --show-error --location --max-time 25 -H 'Cache-Control: no-cache' https://prejob.ro/ -o /tmp/prejob-live.html
+          sha256sum /tmp/prejob-live.html
+          python3 - <<'PY'
+          import hashlib
+          body=open('/tmp/prejob-live.html','rb').read()
+          expected='f0128ed97196d6b79bde9741506a7e4332bb7eb6709274a7a8c8a285c20bac13'
+          actual=hashlib.sha256(body).hexdigest()
+          print('Exact deployed version:',actual==expected,flush=True)
+          assert actual==expected, 'Live content differs from approved release'
+          PY
+      - name: Install browser test dependencies
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium --with-deps
+      - name: Verify live clicks, real media events and mobile rendering
+        run: |
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import re, time
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width,height in [(1280,900),(390,844)]:
+                  ctx=browser.new_context(viewport={'width':width,'height':height})
+                  page=ctx.new_page()
+                  events=[]
+                  page.on('console', lambda message: events.append(message.text) if message.text.startswith('MORSE_TEST ') else None)
+                  page.add_init_script("""
+                  (() => {
+                    const original=HTMLMediaElement.prototype.play;
+                    HTMLMediaElement.prototype.play=function(...args){
+                      const el=this;
+                      for(const type of ['playing','ended','error']){
+                        el.addEventListener(type,()=>console.log('MORSE_TEST '+type+' '+el.currentTime+' '+el.duration+' '+el.currentSrc.length),{once:true});
+                      }
+                      return original.apply(this,args);
+                    };
+                  })();
+                  """)
+                  page.goto('https://prejob.ro/#echipa',wait_until='domcontentloaded',timeout=30000)
+                  grid=page.locator('.operation-grid')
+                  grid.wait_for(state='visible')
+                  assert grid.locator('article').count()==6
+                  columns=grid.evaluate('(el)=>getComputedStyle(el).gridTemplateColumns.split(" ").length')
+                  assert columns==(3 if width>600 else 1), columns
+                  for img in grid.locator('img').all():
+                      img.scroll_into_view_if_needed()
+                      img.evaluate('(el)=>el.decode()')
+                      assert img.evaluate('(el)=>el.naturalWidth>0')
+                  print(f'PASS viewport={width} cards=6 columns={columns} all images decoded',flush=True)
+                  for name,expected in [('SOLON',2.505),('ALIRA',1.965)]:
+                      events.clear()
+                      page.locator(f'button[data-operation-morse="{name}"]').click()
+                      dia=page.locator(f'#operation-dialog-{name.lower()}')
+                      dia.wait_for(state='visible',timeout=7000)
+                      playing=[x for x in events if ' playing ' in x]
+                      ended=[x for x in events if ' ended ' in x]
+                      assert len(playing)==len(ended)==1,events
+                      duration=float(ended[0].split()[3])
+                      assert abs(duration-expected)<0.2,(duration,expected)
+                      print(f'PASS {width} {name} actual browser audio ended duration={duration:.3f}s dialog opened',flush=True)
+                      dia.locator('button.operation-close').click()
+                  events.clear()
+                  linkedin=page.locator('.operation-person a[data-operation-morse="PREJOB"]')
+                  with page.expect_request(lambda r:r.is_navigation_request() and 'www.linkedin.com/company/asociatia-de-consultanta-prejob/' in r.url,timeout=9000) as req:
+                      linkedin.click(no_wait_after=True)
+                  assert req.value.url.startswith('https://www.linkedin.com/company/asociatia-de-consultanta-prejob/')
+                  playing=[x for x in events if ' playing ' in x]
+                  ended=[x for x in events if ' ended ' in x]
+                  assert len(playing)==len(ended)==1,events
+                  duration=float(ended[0].split()[3])
+                  assert abs(duration-3.135)<0.2,duration
+                  print(f'PASS {width} PREJOB actual browser audio ended duration={duration:.3f}s then LinkedIn navigation requested',flush=True)
+                  ctx.close()
+              browser.close()
+          PY
