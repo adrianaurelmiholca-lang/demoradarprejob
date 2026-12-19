@@ -28,7 +28,7 @@ export PATH="$PWD/bin:$PATH"
 run(){ bash "$script" "$PWD/web" "$PWD/home"; }
 touch fail
 if run; then exit 1;fi
-[[ $(cat web/.htaccess) == 'original hosting settings' && ! -e web/radar/.htaccess && ! -e home/.prejob-tls-v1 ]]
+[[ $(cat web/.htaccess) == 'original hosting settings' && ! -e web/radar/.htaccess && ! -e home/.prejob-tls-v2 ]]
 rm fail
 run
 run
@@ -38,3 +38,28 @@ for file in web/.htaccess web/radar/.htaccess; do
   grep -Fq 'RewriteCond %{HTTPS} !=on' "$file"
 done
 echo PREJOB_TLS_ROLLBACK_OK
+
+# Simulate a v1 installation, then check drift protection and rollback.
+for f in web/.htaccess web/radar/.htaccess; do
+  sed -i -e 's/PREJOB HTTPS v2/PREJOB HTTPS v1/' -e 's/max-age=86400/max-age=300/' "$f"
+done
+rm home/.prejob-tls-v2
+cp web/.htaccess saved
+cp web/radar/.htaccess saved-radar
+sed -i 's/max-age=300/max-age=600/' web/radar/.htaccess
+if run; then exit 1;fi
+cmp web/.htaccess saved
+grep -q 'max-age=600' web/radar/.htaccess
+cp saved-radar web/radar/.htaccess
+touch fail
+if run; then exit 1;fi
+cmp saved web/.htaccess
+cmp saved-radar web/radar/.htaccess
+rm fail
+run
+for f in web/.htaccess web/radar/.htaccess; do
+  grep -q 'max-age=86400' "$f"
+  [[ $(grep -c '^# BEGIN PREJOB HTTPS' "$f") == 1 ]]
+done
+grep -Fxq 'original hosting settings' web/.htaccess
+echo PREJOB_HSTS_MIGRATION_OK

@@ -40,7 +40,8 @@ if run; then echo 'FAIL: unapproved HEAD was not blocked'; exit 1; fi
 echo PREJOB_DEPLOY_FIXTURE_TESTS_OK
 
 bash "$here/scripts/test-https.sh"
-# Fail closed on the initial HTTPS rollout. Local fixtures remain offline.
+python3 "$here/scripts/policy.py"
+# Fail closed on HTTPS rollout. Local fixtures remain offline.
 if [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF:-} == refs/heads/main ]]; then
   python3 "$here/scripts/check-tls.py"
 fi

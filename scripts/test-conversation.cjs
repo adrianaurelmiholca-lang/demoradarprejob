@@ -23,7 +23,7 @@ const roots=Object.fromEntries(['cariera','student','parinte'].map(k=>[k,new Moc
 const home=new MockElement('form');home.append(new MockElement('textarea'),new MockElement('button'));
 const staticNodes={'#dialog-home':home,'#dialog-home-status':new MockElement('p'),'#dialog-home-note':new MockElement('p')};
 const documentMock={documentElement:{lang:'ro'},handlers:{},createElement:t=>new MockElement(t),querySelector:s=>staticNodes[s]||roots[s.match(/data-dialog="(.*?)"/)?.[1]]||null,querySelectorAll:()=>[],addEventListener(k,fn){this.handlers[k]=fn}};
-const renderContext={document:documentMock,matchMedia:()=>({matches:false}),console,location:{hash:''}};
+const renderContext={clearTimeout,document:documentMock,matchMedia:()=>({matches:false}),console,location:{hash:''}};
 vm.runInNewContext(js.replace(/\}\)\(\);\s*$/,'globalThis.renderTest={submit,state,catalog,resolveHome,seven,pilot,evidence,pick,normalize};})();'),renderContext);
 const ui=renderContext.renderTest;
 

@@ -5,7 +5,7 @@ umask 077
 web=${1:?}
 home=${2:?}
 [[ -d $web && ! -L $web && -d $web/radar && ! -L $web/radar && -d $home ]]
-[[ ! -e "$home/.prejob-tls-v1" ]] || exit 0
+[[ ! -e "$home/.prejob-tls-v2" ]] || exit 0
 backup=$(mktemp -d "$home/prejob-https.XXXXXXXX")
 dirs=("$web" "$web/radar")
 hosts=(prejob.ro radar.prejob.ro)
@@ -69,16 +69,25 @@ for i in 0 1; do
     if ((i==1)); then echo 'AddType application/manifest+json .webmanifest'; fi
     echo '# END PREJOB HTTPS v1'
   } > "$backup/$i.block"
+  # v2 replaces only the exact prefix installed by v1. Keep all hosting rules.
+  cp "$backup/$i.block" "$backup/$i.v1"
+  sed -e 's/PREJOB HTTPS v1/PREJOB HTTPS v2/' -e 's/max-age=300"/max-age=86400"/' "$backup/$i.v1" > "$backup/$i.block"
   if [[ -e $f ]]; then
     [[ -f $f && -O $f ]]
     cp -p "$f" "$backup/$i.original"
     if grep -Fq '# BEGIN PREJOB HTTPS' "$f"; then
-      head -c "$(wc -c < "$backup/$i.block")" "$f" | cmp -s - "$backup/$i.block"
-      continue
+      if head -c "$(wc -c < "$backup/$i.block")" "$f" | cmp -s - "$backup/$i.block"; then
+        continue
+      fi
+      size=$(wc -c < "$backup/$i.v1")
+      head -c "$size" "$backup/$i.original" | cmp -s - "$backup/$i.v1"
+      tail -c "+$((size+1))" "$backup/$i.original" > "$backup/$i.remainder"
+    else
+      cp "$backup/$i.original" "$backup/$i.remainder"
     fi
   fi
   cp "$backup/$i.block" "$backup/$i.next"
-  if [[ -f $backup/$i.original ]]; then cat "$backup/$i.original" >> "$backup/$i.next"; fi
+  if [[ -f $backup/$i.remainder ]]; then cat "$backup/$i.remainder" >> "$backup/$i.next"; fi
   tmp=$(mktemp "$dir/.prejob-tls.XXXXXXXX")
   install -m 0644 "$backup/$i.next" "$tmp"
   if [[ -f $backup/$i.original ]]; then
@@ -98,5 +107,5 @@ for host in "${hosts[@]}"; do
   [[ $dest == "301 https://$host/" || $dest == "308 https://$host/" ]]
 done
 printf '%s\n' "$backup" > "$backup/state"
-ln -T "$backup/state" "$home/.prejob-tls-v1"
+ln -T "$backup/state" "$home/.prejob-tls-v2"
 echo "PREJOB_HTTPS_OK backup=$backup"

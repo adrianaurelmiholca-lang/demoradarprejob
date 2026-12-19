@@ -76,6 +76,10 @@ mapfile -t previous < "$state"
 }
 
 install_mobile
+# Validate TLS and migrate only an intact, managed block before replacing pages.
+if [[ "$dest" == /home/prejobro/public_html && "$home_dir" == /home/prejobro ]]; then
+  bash "$repo/scripts/secure-web.sh" "$dest" "$home_dir"
+fi
 # Back up both existing pages before changing either. Stage same-filesystem
 # replacements and restore both from the backup if a change fails.
 backup="$(mktemp -d "$home_dir/prejob-backup.XXXXXX")"
