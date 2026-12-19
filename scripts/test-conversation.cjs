@@ -305,9 +305,13 @@ for(const [k,id,question] of [
 ]){assert.equal(x.resolveHome(question),k,question);reset(k);x.submit(k,question);assert.equal(latest(k).item?.id,id,question);assert.equal(latest(k).type,'intent',question);}
 assert.equal(x.resolveHome('Sunt student, nu lucrez și studiez la facultate.'),'student');
 assert(!html.includes('id="dialog-home-note"'));assert(html.includes('data-i18n="pilot-status"'));assert(html.includes('data-i18n="pilot-privacy"'));
-for(const k of ['cariera','student','parinte']){findClass(roots[k],'dialog-reset').handlers.click();const extra=findClass(roots[k],'dialog-questions rag-bank').children[1].children;
-assert.equal(extra.length,k==='student'?5:10);
-const all=[...extra,...findClass(roots[k],'dialog-questions').children[1].children];
+for(const k of ['cariera','student','parinte']){findClass(roots[k],'dialog-reset').handlers.click();assert(!findClass(roots[k],'dialog-questions rag-bank'));
+assert(!findClass(roots[k],'rag-count'));
+const all=findClass(roots[k],'dialog-questions').children[1].children;
+const labels=all.map(b=>b.textContent);
+const back=x.visibleQuestions(k).filter(q=>Number(q.id.slice(-2))>=16);
+assert(back.every(q=>labels.includes(q.q.ro)));
+assert.equal(labels.filter(q=>!x.catalog[k].some(old=>q===old.q.ro)).length,5);
 assert.equal(all.length,20);
 assert.equal(new Set(all.map(b=>b.textContent)).size,20);}
 console.log('PASS 20 întrebări vizibile/modul, 10+10 exemple de reintegrare, rutare naturală RO/EN și mutarea notei în Despre PREJOB');
