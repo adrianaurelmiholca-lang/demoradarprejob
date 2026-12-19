@@ -38,8 +38,29 @@ write_state() {
   mv -f -- "$tmp" "$state"
 }
 
+install_mobile() {
+# The RADAR page refers only to these immutable static assets.
+# Stage under unique names, without replacing existing server content.
+if grep -Fq 'rp-60-v1-manifest.webmanifest' "$radar"; then
+  for asset in rp-60-v1-{manifest.webmanifest,sw.js,radar-192.png,radar-512.png}; do
+    source_path="$repo/releases/$asset"
+    target_path="$dest/radar/$asset"
+    [[ -s "$source_path" && -f "$source_path" && ! -L "$source_path" && ! -L "$target_path" ]] || exit 1
+    if [[ -e "$target_path" ]]; then
+      [[ -f "$target_path" ]] && cmp -s -- "$source_path" "$target_path" || { echo "ERROR: mobile asset conflict"; exit 1; }
+    else
+      staged="$(mktemp "$dest/radar/.rp-mobile.XXXXXX")"
+      install -m 0644 -- "$source_path" "$staged"
+      ln -- "$staged" "$target_path"
+      rm -f -- "$staged"
+    fi
+  done
+fi
+
+}
 # Bootstrap is permitted only from an exact, known live baseline.
 if cmp -s -- "$acp" "$live_acp" && cmp -s -- "$radar" "$live_radar"; then
+  install_mobile
   write_state
   echo "PREJOB_DEPLOY_OK no-content-change $head"
   exit 0
@@ -50,6 +71,7 @@ mapfile -t previous < "$state"
   echo "ERROR: live drift detected; deployment stopped to preserve manual changes"; exit 1;
 }
 
+install_mobile
 # Back up both existing pages before changing either. Stage same-filesystem
 # replacements and restore both from the backup if a change fails.
 backup="$(mktemp -d "$home_dir/prejob-backup.XXXXXX")"
