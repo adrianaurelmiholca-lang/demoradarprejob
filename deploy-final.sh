@@ -61,6 +61,10 @@ fi
 # Bootstrap is permitted only from an exact, known live baseline.
 if cmp -s -- "$acp" "$live_acp" && cmp -s -- "$radar" "$live_radar"; then
   install_mobile
+  # Only enable transport protection on a verified, unchanged live pair.
+  if [[ "$dest" == /home/prejobro/public_html && "$home_dir" == /home/prejobro ]]; then
+    bash "$repo/scripts/secure-web.sh" "$dest" "$home_dir"
+  fi
   write_state
   echo "PREJOB_DEPLOY_OK no-content-change $head"
   exit 0
