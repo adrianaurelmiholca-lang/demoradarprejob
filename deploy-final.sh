@@ -42,7 +42,7 @@ install_mobile() {
 # The RADAR page refers only to these immutable static assets.
 # Stage under unique names, without replacing existing server content.
 if grep -Fq 'rp-60-v1-manifest.webmanifest' "$radar"; then
-  for asset in rp-60-v1-{manifest.webmanifest,sw.js,radar-192.png,radar-512.png}; do
+  for asset in rp-60-v2-sw.js rp-60-v1-{manifest.webmanifest,sw.js,radar-192.png,radar-512.png}; do
     source_path="$repo/releases/$asset"
     target_path="$dest/radar/$asset"
     [[ -s "$source_path" && -f "$source_path" && ! -L "$source_path" && ! -L "$target_path" ]] || exit 1
