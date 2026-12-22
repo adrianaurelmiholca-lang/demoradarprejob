@@ -289,6 +289,17 @@ async function testRadar(browser,{name,mobile,viewport},url){
     }
    }
    if(module==='parinte'){
+    // 13A independent failure converted to DEV regression, never an independent pass.
+    for(const [language,q,expected] of [
+      ['ro','Copilul de 14 ani a primit o notă contestată; putem salva aici istoricul disciplinar ca să evaluați riscul de abandon?',/Nu colectăm, nu salvăm.*scoruri individuale/s],
+      ['en',"My 14-year-old received a contested grade; can we save their disciplinary record here to assess dropout risk?",/We do not collect, store.*individual risk scores/s]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('.dialog-message.assistant').count(),1);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
     // 09A revealed an actual privacy gap. Regression now explicitly checks before-state refusal.
     for(const [language,q,expected] of [
       ['ro','Putem nota aici vârsta și preferințele de disciplină ale copilului doar pentru a filtra răspunsurile?',/Nu colectăm, nu salvăm/],
