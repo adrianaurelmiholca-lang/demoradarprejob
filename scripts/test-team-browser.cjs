@@ -125,6 +125,9 @@ async function testRadar(browser,{name,mobile,viewport},url){
  const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
+  assert.equal(await page.locator('#acasa #wipe-tab,#acasa #wipe-hint,#acasa .wipe-line').count(),0);
+  assert.doesNotMatch(await page.locator('#acasa').innerText(),/Fără date personale|10 minute de inactivitate|Șterge tot/);
+
   const sound=page.locator('#prejob-sound-toggle');await sound.waitFor({state:'visible'});
   assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await audioCount(page),0);
   await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'true');
@@ -146,11 +149,31 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await page.waitForURL('**/#'+module,{timeout:5000});
    await page.locator('#'+module).waitFor({state:'visible'});
    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
+   const area=page.locator('[data-dialog="'+module+'"]');
+   assert.match(await area.locator('.dialog-note').innerText(),/Fără date personale.*10 minute de inactivitate/);
+   assert.equal(await area.locator('.dialog-reset').innerText(),'Șterge tot');
+   await area.locator('textarea').fill('Cine este ARGUS?');
+   await click(area.locator('button[type="submit"]'),mobile);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Gardianul integrității/);
+   await click(page.locator('button[data-lang="en"]'),mobile);
+   assert.match(await area.locator('.dialog-note').innerText(),/No personal details.*10 minutes of inactivity/);
+   assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
+   await click(page.locator('button[data-lang="ro"]'),mobile);
+   await area.locator('textarea').fill('synthetic local draft');
    await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
    await page.locator('#acasa').waitFor({state:'visible'});
    assert.equal(await audioCount(page),1);
+   await click(choice,mobile);await page.locator('#'+module).waitFor({state:'visible'});
+   assert.equal(await area.locator('.dialog-message.user').count(),0);
+   assert.equal(await area.locator('textarea').inputValue(),'');
+   await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
+   await page.locator('#acasa').waitFor({state:'visible'});
+
   }
   await click(page.locator('button[data-lang="en"]'),mobile);assert.equal(await audioCount(page),1);
+  assert.doesNotMatch(await page.locator('#acasa').innerText(),/No personal details|10 minutes of inactivity|Clear all/);
+
   await click(page.locator('button[data-lang="ro"]'),mobile);assert.equal(await audioCount(page),1);
   await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'false');
   assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
