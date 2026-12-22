@@ -1,0 +1,169 @@
+/* PREJOB release browser regression checks. Tests only local release fixtures, no live sites. */
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const http=require('node:http');
+const path=require('node:path');
+const {chromium,webkit}=require('playwright');
+const releases=path.resolve(__dirname,'../releases');
+const reports=path.resolve(__dirname,'../artifacts/team-browser');
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript','.png':'image/png','.webmanifest':'application/manifest+json'};
+async function fixture(pageName){
+ const server=http.createServer(async(req,res)=>{
+  try{
+   const url=new URL(req.url,'http://127.0.0.1');
+   const name=url.pathname==='/'||url.pathname==='/index.html'?pageName:path.basename(url.pathname);
+   if(name!==pageName&&!/^rp-60-v[12]-[\w.-]+$/.test(name)){res.writeHead(404);res.end();return}
+   const data=await fs.readFile(path.join(releases,name));
+   res.writeHead(200,{'Content-Type':types[path.extname(name)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(data);
+  }catch{res.writeHead(404);res.end()}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ return {server,url:'http://127.0.0.1:'+server.address().port+'/'};
+}
+async function instrument(ctx){
+ await ctx.addInitScript(()=>{
+  window.__testAudio=[];window.__testCsp=[];
+  const native=HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play=function(...args){
+    window.__testAudio.push({event:'play',id:this.id,hash:location.hash});
+    return native.apply(this,args);
+  };
+  document.addEventListener('playing',e=>{if(e.target instanceof HTMLMediaElement)window.__testAudio.push({event:'playing',id:e.target.id})},true);
+  document.addEventListener('securitypolicyviolation',e=>window.__testCsp.push({directive:e.violatedDirective,blocked:e.blockedURI}));
+ });
+}
+async function audioCount(page){return page.evaluate(()=>window.__testAudio.filter(x=>x.event==='play').length)}
+async function waitForPlayback(page){
+ const deadline=Date.now()+5000;
+ while(Date.now()<deadline){
+  if(await page.evaluate(()=>window.__testAudio.some(x=>x.event==='playing')))return;
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ assert.fail('User-activated Morse did not produce native playing event');
+}
+async function snapshot(page,name){await page.screenshot({path:path.join(reports,name+'.png'),fullPage:true,animations:'disabled'})}
+async function click(locator,mobile){if(mobile)await locator.tap();else await locator.click()}
+async function testACP(browser,{name,mobile,viewport},url){
+ const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+ await instrument(ctx);
+ const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.goto(url+'#echipa',{waitUntil:'domcontentloaded'});
+  await page.locator('#echipa').waitFor({state:'visible'});
+  const buttons=page.locator('#echipa [data-operation-dialog]');
+  assert.deepEqual(await buttons.allTextContents(),['Descoperă Solon →','Descoperă Argus →','Descoperă Alira →']);
+  const layout=await page.locator('#echipa').evaluate(s=>{
+   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};
+   return {top:[...s.querySelectorAll('.operation-grid .operation-member')].map(rect),
+    bottom:[...s.querySelectorAll('.operation-secondary-grid .operation-member')].map(rect),
+    alt:[...s.querySelectorAll('.operation-secondary-grid img')].map(e=>e.alt),
+    loaded:[...s.querySelectorAll('.operation-secondary-grid img, .operation-sculpture-argus')].map(e=>({src:e.getAttribute('src').slice(0,20),w:e.naturalWidth})),
+    scroll:document.documentElement.scrollWidth, viewport:innerWidth};
+  });
+  assert.equal(layout.top.length,3);assert.equal(layout.bottom.length,4);
+  assert.deepEqual(layout.alt,['Adrian','Tricou polo PREJOB, față – PREJOB în cod Morse','Tricou polo PREJOB, spate – alfabetul Morse','Șapcă neagră PREJOB – cod Morse']);
+  assert.ok(layout.scroll<=layout.viewport+1,JSON.stringify(layout));
+  if(!mobile){
+   assert.ok(layout.top.every(r=>Math.abs(r.y-layout.top[0].y)<2));
+   assert.ok(layout.bottom.every(r=>Math.abs(r.y-layout.bottom[0].y)<2));
+   assert.ok(layout.bottom[0].y>=layout.top[0].y+layout.top[0].h);
+   assert.ok(layout.bottom.every(r=>Math.abs(r.w-layout.bottom[0].w)<2));
+  } else {
+   assert.ok(layout.top[1].y>layout.top[0].y&&layout.top[2].y>layout.top[1].y);
+   assert.ok(layout.bottom[2].y>layout.bottom[0].y);
+  }
+  for(const image of await page.locator('#echipa img').all()){
+   await image.scrollIntoViewIfNeeded();
+   await image.evaluate(e=>e.decode());
+   assert.ok(await image.evaluate(e=>e.naturalWidth>0));
+  }
+  await page.evaluate(()=>scrollTo(0,0)); await snapshot(page,name+'-team');
+  assert.equal(await audioCount(page),0,'fresh user must be silent');
+  const sound=page.locator('#prejob-sound-toggle');assert.equal(await sound.getAttribute('aria-pressed'),'false');
+  await click(sound,mobile);
+  assert.equal(await sound.getAttribute('aria-pressed'),'true');
+  await waitForPlayback(page);
+  assert.equal(await audioCount(page),1);
+  for(const agent of ['solon','argus','alira']){
+   const trigger=page.locator('[data-operation-dialog="operation-dialog-'+agent+'"]');
+   assert.equal(await trigger.getAttribute('aria-haspopup'),'dialog');
+   await click(trigger,mobile);
+   // No audio-dependent waiting: showModal is synchronous in the activated handler.
+   const dlg=page.locator('#operation-dialog-'+agent);
+   assert.equal(await dlg.evaluate(e=>e.open),true);
+   assert.equal(await audioCount(page),1);
+   assert.equal(await dlg.locator('h3').innerText(),agent.toUpperCase());
+   assert.equal(await dlg.locator('h4').count(),4);
+   const text=await dlg.innerText();
+   assert.match(text,/Faza 0/);
+   if(agent==='argus'){assert.match(text,/ARGUS SHIELD/);assert.match(text,/PRE-DPO AI/);assert.match(text,/fără a-l substitui/);assert.match(text,/Integritatea nu se declară/);await snapshot(page,name+'-argus')}
+   if(agent==='alira'){assert.doesNotMatch(text,/empati(c|e)/i);assert.match(text,/A ghida nu înseamnă a decide/)}
+   if(!mobile&&agent==='solon') await page.keyboard.press('Escape');
+   else await click(dlg.locator('.operation-close'),mobile);
+   assert.equal(await dlg.evaluate(e=>e.open),false);
+   if(!mobile)assert.equal(await trigger.evaluate(e=>e===document.activeElement),true);
+  }
+  const en=page.locator('button[data-lang="en"]');await click(en,mobile);
+  assert.deepEqual(await buttons.allTextContents(),['Discover Solon →','Discover Argus →','Discover Alira →']);
+  assert.equal(await audioCount(page),1);
+  await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);
+  assert.match(await page.locator('#operation-dialog-argus').innerText(),/without replacing them/);
+  await click(page.locator('#operation-dialog-argus .operation-close'),mobile);
+  await click(page.locator('button[data-lang="ro"]'),mobile);
+  assert.equal(await audioCount(page),1);
+  await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'false');
+  await page.reload({waitUntil:'domcontentloaded'});await page.locator('#echipa').waitFor({state:'visible'});
+  assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await audioCount(page),0);
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  console.log('PASS '+name+' ACP three profiles, desktop/mobile layout, actual media playback, keyboard/touch, RO/EN, mute persistence, CSP');
+  console.log('LAYOUT '+name+' '+JSON.stringify(layout));
+ } finally {await ctx.close()}
+}
+async function testRadar(browser,{name,mobile,viewport},url){
+ const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+ await instrument(ctx);
+ const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  const sound=page.locator('#prejob-sound-toggle');await sound.waitFor({state:'visible'});
+  assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await audioCount(page),0);
+  await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'true');
+  await waitForPlayback(page);
+  assert.equal(await audioCount(page),1);
+  for(const module of ['cariera','student','parinte']){
+   const choice=page.locator('#acasa a.choice[href="#'+module+'"]');
+   await click(choice,mobile);
+   // The existing RADAR age gate must remain intact. The test simulates an adult user, not a bypass.
+   if(module==='cariera'){
+    const gate=page.locator('#prejob-age-dialog');await gate.waitFor({state:'visible'});
+    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
+    await click(page.locator('#prejob-age-decline'),mobile);
+    assert.equal(await gate.evaluate(e=>e.open),false);
+    assert.equal(await page.locator('#acasa').isVisible(),true);
+    await click(choice,mobile);await gate.waitFor({state:'visible'});
+    await click(page.locator('#prejob-age-confirm'),mobile);
+   }
+   await page.waitForURL('**/#'+module,{timeout:5000});
+   await page.locator('#'+module).waitFor({state:'visible'});
+   assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
+   await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
+   await page.locator('#acasa').waitFor({state:'visible'});
+   assert.equal(await audioCount(page),1);
+  }
+  await click(page.locator('button[data-lang="en"]'),mobile);assert.equal(await audioCount(page),1);
+  await click(page.locator('button[data-lang="ro"]'),mobile);assert.equal(await audioCount(page),1);
+  await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'false');
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  console.log('PASS '+name+' RADAR actual media playback, silence CARIERĂ / STUDENT / PĂRINTE, language change, no CSP violation');
+ }finally{await ctx.close()}
+}
+(async()=>{
+ await fs.mkdir(reports,{recursive:true});
+ const acp=await fixture('ACP_SITE_FINAL.html'),radar=await fixture('RADAR_PREJOB_FINAL.html');
+ try{
+  for(const [engine,cfg] of [[chromium,{name:'chromium-desktop',mobile:false,viewport:{width:1440,height:900}}],[chromium,{name:'chromium-mobile',mobile:true,viewport:{width:390,height:844}}],[webkit,{name:'webkit-mobile',mobile:true,viewport:{width:390,height:844}}]]){
+   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url)}finally{await browser.close()}
+  }
+ }finally{acp.server.close();radar.server.close()}
+ console.log('PREJOB_TEAM_BROWSER_ALL_PASS');
+})().catch(e=>{console.error(e);process.exitCode=1});
