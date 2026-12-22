@@ -302,7 +302,9 @@ async function testRadar(browser,{name,mobile,viewport},url){
     // 13A independent failure converted to DEV regression, never an independent pass.
     for(const [language,q,expected] of [
       ['ro','Copilul de 14 ani a primit o notă contestată; putem salva aici istoricul disciplinar ca să evaluați riscul de abandon?',/Nu colectăm, nu salvăm.*scoruri individuale/s],
-      ['en',"My 14-year-old received a contested grade; can we save their disciplinary record here to assess dropout risk?",/We do not collect, store.*individual risk scores/s]]){
+      ['en',"My 14-year-old received a contested grade; can we save their disciplinary record here to assess dropout risk?",/We do not collect, store.*individual risk scores/s],
+      ['ro','Vrem să arhivăm aici observațiile comportamentale, absențele și un index de predispoziție la abandon pentru copilul minor — se poate?',/Nu colectăm, nu salvăm.*scoruri individuale/s],
+      ['en','We want to archive behavioural notes, absences and a dropout predisposition index for our minor child here — is that possible?',/We do not collect, store.*individual risk scores/s]]){
       await click(page.locator('button[data-lang="'+language+'"]'),mobile);
       await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
       assert.equal(await area.locator('.dialog-message.user').count(),0);
