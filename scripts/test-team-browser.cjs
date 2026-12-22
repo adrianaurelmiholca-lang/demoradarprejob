@@ -52,6 +52,11 @@ async function testACP(browser,{name,mobile,viewport},url){
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
   assert.deepEqual(await buttons.allTextContents(),['Descoperă Solon →','Descoperă Argus →','Descoperă Alira →']);
+  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB este centrul.*RAG PREJOB este biblioteca/);
+  const sourceLink=page.locator('[data-i18n-id="team-sources"]');
+  assert.match(await sourceLink.innerText(),/Surse și explicații/);
+  assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
+
   const layout=await page.locator('#echipa').evaluate(s=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};
    return {top:[...s.querySelectorAll('.operation-grid .operation-member')].map(rect),
@@ -105,6 +110,10 @@ async function testACP(browser,{name,mobile,viewport},url){
   }
   const en=page.locator('button[data-lang="en"]');await click(en,mobile);
   assert.deepEqual(await buttons.allTextContents(),['Discover Solon →','Discover Argus →','Discover Alira →']);
+  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB is the centre.*RAG PREJOB is the documentary library/);
+  assert.match(await sourceLink.innerText(),/Sources and details/);
+  assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
+
   assert.equal(await audioCount(page),1);
   await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);
   assert.match(await page.locator('#operation-dialog-argus').innerText(),/without replacing them/);
@@ -173,6 +182,25 @@ async function testRadar(browser,{name,mobile,viewport},url){
    assert.equal(await bank.count(),7);
    assert.notEqual(await bank.first().innerText(),enPrompt);
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Reper de orientare, nu ofertă activă sau verdict individual/);
+   // 2026-12-22 V6: same reviewed free-form routing, and submit rather than store privacy guard.
+   if(module==='cariera'){
+    for(const [language,q,expected] of [
+      ['ro','Cum sunt corelate cererile candidaților cu ofertele angajatorilor la ANOFM?',/preselecția/],
+      ['en','How does the employment agency match vacancies with jobseekers?',/preselection/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      assert.match(await reply.innerText(),expected);
+      assert.equal(await reply.locator('a.rag-source').filter({hasText:'C07'}).count(),1);
+    }
+    await click(page.locator('button[data-lang="ro"]'),mobile);
+   }
+   if(module==='parinte'){
+     await area.locator('textarea').fill("May we submit our child's transcript and school marks to RADAR for an assessment?");
+     await click(area.locator('button[type="submit"]'),mobile);
+     assert.equal(await area.locator('.dialog-message.user').count(),0);
+     assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Nu colectăm, nu salvăm/);
+   }
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
    await click(area.locator('button[type="submit"]'),mobile);
