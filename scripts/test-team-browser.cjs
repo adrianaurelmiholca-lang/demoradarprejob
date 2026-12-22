@@ -33,6 +33,14 @@ async function instrument(ctx){
  });
 }
 async function audioCount(page){return page.evaluate(()=>window.__testAudio.filter(x=>x.event==='play').length)}
+async function waitForPlayback(page){
+ const deadline=Date.now()+5000;
+ while(Date.now()<deadline){
+  if(await page.evaluate(()=>window.__testAudio.some(x=>x.event==='playing')))return;
+  await new Promise(resolve=>setTimeout(resolve,100));
+ }
+ assert.fail('User-activated Morse did not produce native playing event');
+}
 async function snapshot(page,name){await page.screenshot({path:path.join(reports,name+'.png'),fullPage:true,animations:'disabled'})}
 async function click(locator,mobile){if(mobile)await locator.tap();else await locator.click()}
 async function testACP(browser,{name,mobile,viewport},url){
@@ -74,7 +82,7 @@ async function testACP(browser,{name,mobile,viewport},url){
   const sound=page.locator('#prejob-sound-toggle');assert.equal(await sound.getAttribute('aria-pressed'),'false');
   await click(sound,mobile);
   assert.equal(await sound.getAttribute('aria-pressed'),'true');
-  await page.waitForFunction(()=>window.__testAudio.some(x=>x.event==='playing'),{},{timeout:5000});
+  await waitForPlayback(page);
   assert.equal(await audioCount(page),1);
   for(const agent of ['solon','argus','alira']){
    const trigger=page.locator('[data-operation-dialog="operation-dialog-'+agent+'"]');
@@ -120,7 +128,7 @@ async function testRadar(browser,{name,mobile,viewport},url){
   const sound=page.locator('#prejob-sound-toggle');await sound.waitFor({state:'visible'});
   assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await audioCount(page),0);
   await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'true');
-  await page.waitForFunction(()=>window.__testAudio.some(x=>x.event==='playing'),{},{timeout:5000});
+  await waitForPlayback(page);
   assert.equal(await audioCount(page),1);
   for(const module of ['cariera','student','parinte']){
    const choice=page.locator('#acasa a.choice[href="#'+module+'"]');
