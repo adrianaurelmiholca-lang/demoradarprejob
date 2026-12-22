@@ -238,6 +238,34 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
     assert.equal(await reply.locator('a.rag-source').count(),0);
    }
+   // 09A is a DEV regression after V11 tuning; independent holdout remains separate.
+   const v11={
+    cariera:[
+      ['ro','Cum se verifică dacă o calificare listată în registrul național are echivalență automată în alt stat UE?',/nu dovedește automat acceptarea/,'V11-DIPLOMA'],
+      ['en','How do I check whether a qualification listed in the national register has automatic equivalence in another EU country?',/does not by itself establish acceptance/,'V11-DIPLOMA'],
+      ['ro','Am nevoie de o tranziție spre analiză de date — ce pași verific întâi?',/competențele transferabile/,'V11-COUNSEL'],
+      ['en','I want to move into data analysis — what steps should I verify first?',/transferable skills/,'V11-COUNSEL'],
+      ['ro','Care este diferența dintre o statistică anuală de ocupare și o cerere curentă de recrutare?',/decalajul de publicare/,'V11-VACANCY'],
+      ['en','What is the difference between an annual employment statistic and current hiring demand?',/publication lag/,'V11-VACANCY']],
+    student:[
+      ['ro','Ce criterii de transparență ar trebui să verific într-o broșură de program universitar?',/planul de învățământ datat/,'V9-ECTS'],
+      ['en','What transparency criteria should I check in a university programme brochure?',/dated curriculum/,'V9-ECTS'],
+      ['ro','Dacă o pagină de regulament nu încarcă, pot folosi rezumatul de anul trecut ca bază?',/nu înlocuiește regulamentul actual/,'V11-UNI-CALENDAR'],
+      ['en',"If a regulations page fails to load, can I use last year's summary as a basis?",/not a substitute for the current regulation/,'V11-UNI-CALENDAR'],
+      ['ro','Vreau să mă pregătesc pentru sesiune — cum îmi organizez opțiunile fără să aleg eu?',/Clarifică mai întâi nivelul/,'V11-UNI-CALENDAR'],
+      ['en','I want to prepare for exams — how do I organise my options without choosing yet?',/First clarify the study level/,'V11-UNI-CALENDAR']],
+    parinte:[
+      ['ro','Cum interpretăm o diferență de program între două unități din același cartier?',/apropierea geografică nu garantează/,'V11-SCHOOL-RULES'],
+      ['en','How should we interpret a timetable difference between two schools in the same neighbourhood?',/geographical proximity does not guarantee/,'V11-SCHOOL-RULES']]
+   };
+   for(const [language,q,expected,ref] of v11[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
    if(module==='parinte'){
     // 09A revealed an actual privacy gap. Regression now explicitly checks before-state refusal.
     for(const [language,q,expected] of [
