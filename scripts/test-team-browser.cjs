@@ -150,13 +150,13 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await page.locator('#'+module).waitFor({state:'visible'});
    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
    const area=page.locator('[data-dialog="'+module+'"]');
-   assert.match(await area.locator('.dialog-note').innerText(),/Fără date personale.*10 minute de inactivitate/);
+   assert.equal(await area.locator('.dialog-note').filter({hasText:/Fără date personale.*10 minute de inactivitate/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Șterge tot');
    await area.locator('textarea').fill('Cine este ARGUS?');
    await click(area.locator('button[type="submit"]'),mobile);
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Gardianul integrității/);
    await click(page.locator('button[data-lang="en"]'),mobile);
-   assert.match(await area.locator('.dialog-note').innerText(),/No personal details.*10 minutes of inactivity/);
+   assert.equal(await area.locator('.dialog-note').filter({hasText:/No personal details.*10 minutes of inactivity/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
    await click(page.locator('button[data-lang="ro"]'),mobile);
