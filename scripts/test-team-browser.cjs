@@ -180,12 +180,91 @@ async function testRadar(browser,{name,mobile,viewport},url){
   console.log('PASS '+name+' RADAR actual media playback, silence CARIERĂ / STUDENT / PĂRINTE, language change, no CSP violation');
  }finally{await ctx.close()}
 }
+const ARGUS_TRANSLATIONS={"ACP_SITE_FINAL.html":{"argus-editorial-gdpr":["ARGUS — Gardianul integrității, securității și conformității ecosistemului PREJOB. În Faza 0, mandatul ARGUS cuprinde evaluarea independentă a integrității informațiilor, securității digitale (ARGUS SHIELD), preauditul protecției datelor (PRE-DPO AI) și guvernanța etică, sub supraveghere umană. ARGUS nu înlocuiește DPO-ul legal și mandatul său nu constituie o certificare de conformitate sau o garanție de monitorizare continuă.","ARGUS — Guardian of the integrity, security and compliance of the PREJOB ecosystem. In Phase 0, the ARGUS mandate covers independent assessment of information integrity, digital security (ARGUS SHIELD), data protection pre-audit (PRE-DPO AI) and ethical governance, under human oversight. ARGUS does not replace the statutory DPO, and its mandate does not constitute certification of compliance or a guarantee of continuous monitoring."],"argus-editorial-contact":["ACP rămâne operatorul; pentru întrebări privind datele și exercitarea drepturilor, contactul oficial este contact@prejob.ro, nu ARGUS.","ACP remains the data controller; for questions about data and exercising rights, the official contact is contact@prejob.ro, not ARGUS."],"argus-editorial-profile":["ARGUS în echipa ACP","ARGUS in the ACP team"],"argus-editorial-about":["ARGUS — Gardianul integrității, securității și conformității ecosistemului PREJOB. În Faza 0, mandatul ARGUS cuprinde evaluarea independentă a integrității informațiilor, securității digitale (ARGUS SHIELD), preauditul protecției datelor (PRE-DPO AI) și guvernanța etică, sub supraveghere umană. ARGUS nu înlocuiește DPO-ul legal și mandatul său nu constituie o certificare de conformitate sau o garanție de monitorizare continuă.","ARGUS — Guardian of the integrity, security and compliance of the PREJOB ecosystem. In Phase 0, the ARGUS mandate covers independent assessment of information integrity, digital security (ARGUS SHIELD), data protection pre-audit (PRE-DPO AI) and ethical governance, under human oversight. ARGUS does not replace the statutory DPO, and its mandate does not constitute certification of compliance or a guarantee of continuous monitoring."],"argus-editorial-roles":["SOLON fundamentează. ARGUS verifică independent în cadrul mandatului de audit. ALIRA explică. Omul decide.","SOLON provides the analytical foundation. ARGUS independently reviews within its audit mandate. ALIRA explains. The human decides."],"argus-editorial-profile-about":["ARGUS în echipa ACP","ARGUS in the ACP team"],"argus-editorial-sources":["Metodologia și integritatea datelor · RADAR PREJOB","Data methodology and integrity · RADAR PREJOB"]},"RADAR_PREJOB_FINAL.html":{"argus-editorial-gdpr":["ARGUS — Gardianul integrității, securității și conformității ecosistemului PREJOB. În Faza 0, mandatul ARGUS cuprinde evaluarea independentă a integrității informațiilor, securității digitale (ARGUS SHIELD), preauditul protecției datelor (PRE-DPO AI) și guvernanța etică, sub supraveghere umană. ARGUS nu înlocuiește DPO-ul legal și mandatul său nu constituie o certificare de conformitate sau o garanție de monitorizare continuă.","ARGUS — Guardian of the integrity, security and compliance of the PREJOB ecosystem. In Phase 0, the ARGUS mandate covers independent assessment of information integrity, digital security (ARGUS SHIELD), data protection pre-audit (PRE-DPO AI) and ethical governance, under human oversight. ARGUS does not replace the statutory DPO, and its mandate does not constitute certification of compliance or a guarantee of continuous monitoring."],"argus-editorial-contact":["ACP rămâne operatorul; pentru întrebări privind datele și exercitarea drepturilor, contactul oficial este contact@prejob.ro, nu ARGUS.","ACP remains the data controller; for questions about data and exercising rights, the official contact is contact@prejob.ro, not ARGUS."],"argus-editorial-profile":["ARGUS în echipa ACP","ARGUS in the ACP team"],"argus-editorial-roles":["SOLON fundamentează. ARGUS verifică independent în cadrul mandatului de audit. ALIRA explică. Omul decide.","SOLON provides the analytical foundation. ARGUS independently reviews within its audit mandate. ALIRA explains. The human decides."],"84":["SOLON · Fundamentează","SOLON · Provides the foundation"],"85":["SOLON analizează și compară informațiile despre studii, calificări și locuri de muncă, documentând sursa, perioada și locul la care se referă datele.","SOLON analyses and compares information about studies, qualifications and jobs, documenting the source, period and geographical scope of the data."],"argus-editorial-card":["ARGUS · Verifică independent","ARGUS · Reviews independently"],"87":["ALIRA explică informațiile fundamentate de SOLON și îți arată unde le poți verifica. Decizia îți aparține.","ALIRA explains the information grounded by SOLON and shows you where you can verify it. The decision is yours."],"88":["SOLON fundamentează. ARGUS verifică independent în cadrul mandatului de audit. ALIRA explică. Omul decide.","SOLON provides the analytical foundation. ARGUS independently reviews within its audit mandate. ALIRA explains. The human decides."],"89":["În Faza 0, PREJOB oferă informații și îndrumă către serviciile publice competente, fără consiliere personalizată. Dialogul funcționează local, pe dispozitiv, prin reguli și răspunsuri pregătite; nu utilizează un API AI extern și nu transferă textul întrebărilor către un model extern. ARGUS nu verifică automat în timp real fiecare întrebare. Dialogul vocal și analiza în timp real nu sunt active.","In Phase 0, PREJOB provides information and directs users to the competent public services, without personalised counselling. The dialogue runs locally on the device, using rules and prepared answers; it does not use an external AI API or transfer question text to an external model. ARGUS does not automatically review each question in real time. Voice dialogue and real-time analysis are not active."],"argus-editorial-ethics":["Mandatul de audit independent ARGUS include guvernanța etică, integritatea informațiilor, ARGUS SHIELD și PRE-DPO AI, sub supraveghere umană. Nu substituie DPO-ul legal, nu certifică conformitatea și nu garantează monitorizare continuă.","The independent ARGUS audit mandate includes ethical governance, information integrity, ARGUS SHIELD and PRE-DPO AI, under human oversight. It does not replace the statutory DPO, certify compliance or guarantee continuous monitoring."],"173":["Infrastructură extinsă de orientare, cu SOLON, ARGUS, ALIRA și cele trei perspective: CARIERĂ / STUDENT / PĂRINTE.","Extended guidance infrastructure with SOLON, ARGUS, ALIRA and the three perspectives: CAREER / STUDENT / PARENT."],"174":["Dialogul demonstrativ folosește reguli și răspunsuri pregătite. Unele formulări pot fi interpretate greșit. Verifică sursele înainte să iei o decizie.","The demonstration dialogue uses rules and prepared answers. Some phrasings may be misunderstood. Check the sources before making a decision."],"argus-editorial-method":["Prin mandatul său de audit, ARGUS — Gardianul integrității, securității și conformității ecosistemului PREJOB — evaluează independent trasabilitatea și limitele informațiilor. ARGUS SHIELD, PRE-DPO AI și guvernanța etică sunt mandate de lucru sub supraveghere umană, nu certificări, funcții de DPO legal sau monitorizare continuă garantată.","Through its audit mandate, ARGUS — Guardian of the integrity, security and compliance of the PREJOB ecosystem — independently assesses information traceability and limitations. ARGUS SHIELD, PRE-DPO AI and ethical governance are working mandates under human oversight, not certifications, statutory DPO functions or guaranteed continuous monitoring."]}};
+
+async function testArgusEditorial(browser,{name,mobile,viewport},url,kind){
+ const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+ await instrument(ctx);
+ const page=await ctx.newPage(),errors=[],outside=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',req=>{if(!req.url().startsWith(url)&&!req.url().startsWith('data:')&&!req.url().startsWith('blob:'))outside.push(req.url())});
+ const acp=kind==='ACP';
+ const mappings=ARGUS_TRANSLATIONS[acp?'ACP_SITE_FINAL.html':'RADAR_PREJOB_FINAL.html'];
+ const attr=acp?'data-i18n-id':'data-i18n';
+ const destinations=acp?[
+  ['confidentialitate-acp',['argus-editorial-gdpr','argus-editorial-contact','argus-editorial-profile']],
+  ['despre-prejob',['argus-editorial-about','argus-editorial-roles','argus-editorial-profile-about','argus-editorial-sources']]
+ ]:[
+  ['confidentialitate',['argus-editorial-gdpr','argus-editorial-contact','argus-editorial-profile']],
+  ['conformitate-ai',['argus-editorial-gdpr','argus-editorial-profile']],
+  ['functionare',['84','85','argus-editorial-card','argus-editorial-gdpr','argus-editorial-profile','87','88','89','argus-editorial-ethics','173','174']],
+  ['despre',['argus-editorial-gdpr','argus-editorial-roles','argus-editorial-profile']],
+  ['surse',['argus-editorial-method','argus-editorial-profile']]
+ ];
+ const titles=acp?{'confidentialitate-acp':['Politica de confidențialitate – GDPR','Privacy policy – GDPR'],'despre-prejob':['Despre PREJOB','About PREJOB']}:{
+  'confidentialitate':['Protecția datelor – GDPR','Data protection – GDPR'],'conformitate-ai':['Conformitate legislativă AI','AI legal compliance'],'functionare':['Cum funcționează','How it works'],'despre':['Despre PREJOB','About PREJOB'],'surse':['Surse','Sources']
+ };
+ async function go(id,mobile){
+  const l=page.locator('footer a[href="#'+id+'"]');
+  assert.equal(await l.count(),1,'one existing footer link '+id);
+  assert.ok((await l.innerText()).trim(),'accessible label');
+  if(mobile)await click(l,true);
+  else {await l.focus();assert.equal(await l.evaluate(e=>document.activeElement===e),true);await page.keyboard.press('Enter')}
+  await page.waitForURL('**/#'+id,{timeout:5000});
+  await page.locator('#'+id).waitFor({state:'visible'});
+ }
+ async function assertSection(id,keys,language){
+  const sec=page.locator('#'+id), idx=language==='ro'?0:1;
+  assert.equal(await page.locator('html').getAttribute('lang'),language);
+  const title=await sec.locator('h2').first().innerText();
+  // Exact RO title; EN must be translated and nonempty. Existing wording may differ slightly.
+  if(idx===0)assert.equal(title.trim(),titles[id][0]);
+  else assert.ok(title.trim()&&title.trim()!==titles[id][0],id+' EN title');
+  for(const key of keys){
+   const el=sec.locator('['+attr+'="'+key+'"]');
+   assert.equal(await el.count(),1,id+' '+key+' once');
+   assert.equal(await el.innerText(),mappings[key][idx],id+' '+key+' '+language);
+   assert.ok(await el.isVisible(),id+' '+key+' visible');
+   if(key.includes('profile'))assert.equal(await el.getAttribute('href'),acp?'#echipa':'https://prejob.ro/#echipa');
+  }
+  if(id.includes('confidentialitate')){
+    const text=await sec.innerText();assert.match(text,/contact@prejob\.ro/);assert.match(text,/ACP/);assert.match(text,/ANSPDCP/);
+    assert.ok(await sec.locator('a[href="https://www.dataprotection.ro/"]').count());
+  }
+  if(id==='functionare'){
+   const cards=sec.locator('.detail-grid article').filter({has:page.locator('['+attr+'="84"],['+attr+'="argus-editorial-card"],['+attr+'="86"]')});
+   assert.equal(await cards.count(),3);
+   const titles=await cards.locator('strong').allTextContents();
+   assert.deepEqual(titles.map(t=>t.split(' · ')[0]),['SOLON','ARGUS','ALIRA']);
+  }
+  let layout=await sec.evaluate(e=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,section:e.getBoundingClientRect().width}));
+  assert.ok(layout.scroll<=layout.viewport+1&&layout.section<=layout.viewport+1,JSON.stringify(layout));
+  console.log('PASS ARGUS '+name+' '+kind+' #'+id+' '+language+' canonical text, visible footer destination, links, layout');
+ }
+ try{
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  for(const lang of ['ro','en']){
+   await click(page.locator('button[data-lang="'+lang+'"]'),mobile);
+   for(const [id,keys] of destinations){
+    await go(id,mobile);await assertSection(id,keys,lang);
+    const link=page.locator('#'+id+' a[href="'+(acp?'#echipa':'https://prejob.ro/#echipa')+'"]');
+    assert.equal(await link.count(),1);
+    // Verify same-page ACP profile navigation; no live external navigation in fixtures.
+    if(acp){await click(link,mobile);await page.waitForURL('**/#echipa');await page.locator('#echipa').waitFor({state:'visible'});await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);assert.ok(await page.locator('#operation-dialog-argus').evaluate(e=>e.open));await click(page.locator('#operation-dialog-argus .operation-close'),mobile);await page.locator('#operation-dialog-argus').waitFor({state:'hidden'});await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));if(!mobile)await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-operation-dialog="operation-dialog-argus"]'))}
+   }
+  }
+  // Direct-link reload must still route correctly and restore access to EN.
+  for(const [id,keys] of destinations){await page.goto(url+'#'+id,{waitUntil:'domcontentloaded'});await page.locator('#'+id).waitFor({state:'visible'});await click(page.locator('button[data-lang="en"]'),mobile);await assertSection(id,keys,'en')}
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);assert.deepEqual(outside,[]);
+  console.log('PASS ARGUS '+name+' '+kind+' direct URL, RO/EN, keyboard/touch, no external requests, no CSP/page errors');
+ }finally{await ctx.close()}
+}
 (async()=>{
  await fs.mkdir(reports,{recursive:true});
  const acp=await fixture('ACP_SITE_FINAL.html'),radar=await fixture('RADAR_PREJOB_FINAL.html');
  try{
   for(const [engine,cfg] of [[chromium,{name:'chromium-desktop',mobile:false,viewport:{width:1440,height:900}}],[chromium,{name:'chromium-mobile',mobile:true,viewport:{width:390,height:844}}],[webkit,{name:'webkit-mobile',mobile:true,viewport:{width:390,height:844}}]]){
-   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url)}finally{await browser.close()}
+   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url);await testArgusEditorial(browser,cfg,acp.url,'ACP');await testArgusEditorial(browser,cfg,radar.url,'RADAR')}finally{await browser.close()}
   }
  }finally{acp.server.close();radar.server.close()}
  console.log('PREJOB_TEAM_BROWSER_ALL_PASS');
