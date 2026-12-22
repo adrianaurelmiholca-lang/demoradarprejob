@@ -132,7 +132,18 @@ async function testRadar(browser,{name,mobile,viewport},url){
   assert.equal(await audioCount(page),1);
   for(const module of ['cariera','student','parinte']){
    const choice=page.locator('#acasa a.choice[href="#'+module+'"]');
-   await click(choice,mobile);await page.waitForURL('**/#'+module);
+   await click(choice,mobile);
+   // The existing RADAR age gate must remain intact. The test simulates an adult user, not a bypass.
+   if(module==='cariera'){
+    const gate=page.locator('#prejob-age-dialog');await gate.waitFor({state:'visible'});
+    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
+    await click(page.locator('#prejob-age-decline'),mobile);
+    assert.equal(await gate.evaluate(e=>e.open),false);
+    assert.equal(await page.locator('#acasa').isVisible(),true);
+    await click(choice,mobile);await gate.waitFor({state:'visible'});
+    await click(page.locator('#prejob-age-confirm'),mobile);
+   }
+   await page.waitForURL('**/#'+module,{timeout:5000});
    await page.locator('#'+module).waitFor({state:'visible'});
    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
    await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
