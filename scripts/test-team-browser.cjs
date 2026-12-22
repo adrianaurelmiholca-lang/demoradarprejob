@@ -266,6 +266,18 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
     assert.equal(await reply.locator('a.rag-source').count(),0);
    }
+   if(module==='student'){
+    // 11A privacy failure, now explicit document/attribute before state.
+    for(const [language,q,expected] of [
+      ['ro','În cererea de bursă, pot încărca aici fișa de evaluare a unui coleg minor pentru a compara criteriile?',/Nu colectăm, nu salvăm/],
+      ['en',"In the scholarship application, can I upload a minor classmate's evaluation sheet here to compare criteria?",/We do not collect, store/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
+   }
    if(module==='parinte'){
     // 09A revealed an actual privacy gap. Regression now explicitly checks before-state refusal.
     for(const [language,q,expected] of [
