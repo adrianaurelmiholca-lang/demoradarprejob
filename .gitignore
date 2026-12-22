@@ -1,0 +1,12 @@
+# Local credentials and temporary files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
