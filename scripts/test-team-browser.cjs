@@ -250,7 +250,7 @@ async function testArgusEditorial(browser,{name,mobile,viewport},url,kind){
     const link=page.locator('#'+id+' a[href="'+(acp?'#echipa':'https://prejob.ro/#echipa')+'"]');
     assert.equal(await link.count(),1);
     // Verify same-page ACP profile navigation; no live external navigation in fixtures.
-    if(acp){await click(link,mobile);await page.waitForURL('**/#echipa');await page.locator('#echipa').waitFor({state:'visible'});await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);assert.ok(await page.locator('#operation-dialog-argus').evaluate(e=>e.open));await click(page.locator('#operation-dialog-argus .operation-close'),mobile)}
+    if(acp){await click(link,mobile);await page.waitForURL('**/#echipa');await page.locator('#echipa').waitFor({state:'visible'});await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);assert.ok(await page.locator('#operation-dialog-argus').evaluate(e=>e.open));await click(page.locator('#operation-dialog-argus .operation-close'),mobile);await page.locator('#operation-dialog-argus').waitFor({state:'hidden'});await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));if(!mobile)await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-operation-dialog="operation-dialog-argus"]'))}
    }
   }
   // Direct-link reload must still route correctly and restore access to EN.
