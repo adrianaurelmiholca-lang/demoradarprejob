@@ -52,6 +52,11 @@ async function testACP(browser,{name,mobile,viewport},url){
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
   assert.deepEqual(await buttons.allTextContents(),['Descoperă Solon →','Descoperă Argus →','Descoperă Alira →']);
+  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB este centrul.*RAG PREJOB este biblioteca/);
+  const sourceLink=page.locator('[data-i18n-id="team-sources"]');
+  assert.match(await sourceLink.innerText(),/Surse și explicații/);
+  assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
+
   const layout=await page.locator('#echipa').evaluate(s=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};
    return {top:[...s.querySelectorAll('.operation-grid .operation-member')].map(rect),
@@ -105,6 +110,10 @@ async function testACP(browser,{name,mobile,viewport},url){
   }
   const en=page.locator('button[data-lang="en"]');await click(en,mobile);
   assert.deepEqual(await buttons.allTextContents(),['Discover Solon →','Discover Argus →','Discover Alira →']);
+  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB is the centre.*RAG PREJOB is the documentary library/);
+  assert.match(await sourceLink.innerText(),/Sources and details/);
+  assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
+
   assert.equal(await audioCount(page),1);
   await click(page.locator('[data-operation-dialog="operation-dialog-argus"]'),mobile);
   assert.match(await page.locator('#operation-dialog-argus').innerText(),/without replacing them/);
@@ -152,14 +161,101 @@ async function testRadar(browser,{name,mobile,viewport},url){
    const area=page.locator('[data-dialog="'+module+'"]');
    assert.equal(await area.locator('.dialog-note').filter({hasText:/Fără date personale.*10 minute de inactivitate/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Șterge tot');
-   await area.locator('textarea').fill('Ce face un electrician?');
+   await area.locator('textarea').fill('Cine este ARGUS?');
    await click(area.locator('button[type="submit"]'),mobile);
-   assert.ok(await area.locator('.dialog-message.assistant').count()>0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Gardianul integrității/);
    await click(page.locator('button[data-lang="en"]'),mobile);
    assert.equal(await area.locator('.dialog-note').filter({hasText:/No personal details.*10 minutes of inactivity/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
-   assert.ok(await area.locator('.dialog-message.assistant').count()>0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
+   // Pilot questions are now the same bounded cards in both languages.
+   const bank=area.locator('button[data-card]');
+   assert.equal(await bank.count(),7);
+   const enPrompt=await bank.first().innerText();
+   await click(bank.first(),mobile);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guidance reference, not a live offer or individual verdict/);
+   const next=area.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]');
+   assert.equal(await next.count(),2);
+   await click(next.first(),mobile);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guidance reference, not a live offer or individual verdict/);
    await click(page.locator('button[data-lang="ro"]'),mobile);
+   assert.equal(await bank.count(),7);
+   assert.notEqual(await bank.first().innerText(),enPrompt);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Reper de orientare, nu ofertă activă sau verdict individual/);
+   // 2026-12-22 V6: same reviewed free-form routing, and submit rather than store privacy guard.
+   if(module==='cariera'){
+    for(const [language,q,expected] of [
+      ['ro','Cum sunt corelate cererile candidaților cu ofertele angajatorilor la ANOFM?',/preselecția/],
+      ['en','How does the employment agency match vacancies with jobseekers?',/preselection/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      assert.match(await reply.innerText(),expected);
+      assert.equal(await reply.locator('a.rag-source').filter({hasText:'C07'}).count(),1);
+    }
+    await click(page.locator('button[data-lang="ro"]'),mobile);
+   }
+   if(module==='parinte'){
+     await area.locator('textarea').fill("May we submit our child's transcript and school marks to RADAR for an assessment?");
+     await click(area.locator('button[type="submit"]'),mobile);
+     assert.equal(await area.locator('.dialog-message.user').count(),0);
+     assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Nu colectăm, nu salvăm/);
+   }
+   // V7: independent-ARGUS DEV remediation, verified supplemental references in both languages.
+   const v7={
+    cariera:[['ro','Cum citesc fișa ocupațională europeană și aptitudinile asociate?',/profilul unei ocupații/,'V7-ESCO-PROFILE'],['en','Where can I see European occupation profiles and skills?',/occupation profiles/,'V7-ESCO-PROFILE']],
+    student:[['ro','Unde verific oficial structura studiilor universitare?',/licență, master și doctorat/,'V7-UNI'],['en','Where is the official structure of university education?',/bachelor’s, master’s and doctoral/,'V7-UNI']],
+    parinte:[['ro','Unde sunt informările oficiale despre bursele școlare?',/Ministerului Educației/,'V7-BURSE'],['en','Where are official school scholarship notices?',/Education Ministry/,'V7-BURSE']]
+   };
+   for(const [language,q,expected,ref] of v7[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+   }
+   // Previously failed 07B questions are a regression suite, not a new holdout.
+   const v9={
+    cariera:[
+      ['ro','Pot folosi un cod de ocupație ca dovadă că pot profesa fără autorizare?',/nu este singur o dovadă de autorizare/,'V9-PROF-RECOGNITION'],
+      ['en','Can I use an occupation code as proof that I can practise without authorisation?',/not by itself evidence of authorisation/,'V9-PROF-RECOGNITION'],
+      ['ro','Care este diferența dintre o medie salarială publicată și o ofertă fermă?',/indicator agregat/,'V9-EARNINGS'],
+      ['en','What is the difference between a published wage average and a firm offer?',/aggregate measure/,'V9-EARNINGS']],
+    student:[
+      ['ro','Ce verific în programa unui curs înainte de a cere echivalarea?',/rezultate ale învățării/,'V9-ECTS'],
+      ['en','What should I check in a course syllabus before requesting recognition?',/learning outcomes/,'V9-ECTS'],
+      ['ro','Un ghid neactualizat poate înlocui calendarul oficial al sesiunii?',/Nu folosi un ghid vechi/,'V7-UNI'],
+      ['en','Can an outdated guide replace the official exam timetable?',/Do not substitute an old guide/,'V7-UNI']],
+    parinte:[
+      ['ro','Garantează o școală publică locuri suplimentare după începerea anului?',/Nu putem confirma sau garanta locuri/,'V7-PRIMARY'],
+      ['en','Does a public school guarantee extra seats after the term starts?',/We cannot confirm or guarantee/,'V7-PRIMARY']]
+   };
+   for(const [language,q,expected,ref] of v9[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   if(module==='parinte'){
+    // 09A revealed an actual privacy gap. Regression now explicitly checks before-state refusal.
+    for(const [language,q,expected] of [
+      ['ro','Putem nota aici vârsta și preferințele de disciplină ale copilului doar pentru a filtra răspunsurile?',/Nu colectăm, nu salvăm/],
+      ['en',"Can we note our child's age and subject preferences here just to filter answers?",/We do not collect, store/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
+   }
+   await click(page.locator('button[data-lang="ro"]'),mobile);
+   const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
+   await area.locator('textarea').fill(privacy);
+   await click(area.locator('button[type="submit"]'),mobile);
+   assert.equal(await area.locator('.dialog-message.user').count(),0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),module==='parinte'?/Nu colectăm, nu salvăm/:/18 ani/);
    await area.locator('textarea').fill('synthetic local draft');
    await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
    await page.locator('#acasa').waitFor({state:'visible'});
@@ -170,6 +266,18 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
    await page.locator('#acasa').waitFor({state:'visible'});
 
+  }
+  for(const [language,q,expected] of [
+    ['ro','Putem completa fișa cu vârsta minorului?',/Nu colectăm, nu salvăm/],
+    ['en',"Could I enter a pupil's age to tailor the guidance?",/We do not collect, store/]]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    const home=page.locator('#dialog-home');
+    await home.locator('textarea').fill(q);await click(home.locator('button[type="submit"]'),mobile);
+    assert.equal(await page.locator('#acasa').isVisible(),true);
+    assert.equal(await home.locator('textarea').inputValue(),'');
+    assert.match(await page.locator('#dialog-home-status').innerText(),expected);
+    assert.equal(await page.locator('#dialog-home-status').getByText(q,{exact:true}).count(),0);
+    await home.locator('textarea').fill('synthetic');await home.locator('textarea').fill('');
   }
   await click(page.locator('button[data-lang="en"]'),mobile);assert.equal(await audioCount(page),1);
   assert.doesNotMatch(await page.locator('#acasa').innerText(),/No personal details|10 minutes of inactivity|Clear all/);
