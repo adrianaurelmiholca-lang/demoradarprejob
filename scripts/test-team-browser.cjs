@@ -337,19 +337,39 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await reply.locator('a.rag-source').count(),0);
    }
    console.log('PASS '+name+' '+module+' V17 topical visible semantics RO/EN');
+   // V18: known DEV17 open semantic regressions, exact visible text and supplemental links.
+   const topicsV18={"cariera": [["ro", "Cum interpretez o cerere de reconversie cand nu am precizat inca nivelul de experienta sau domeniul tinta?", "domeniul țintă", "V18-ANOFM-GUIDANCE"], ["en", "How should I interpret a reskilling request when I haven't specified experience level or target field yet?", "target field", "V18-ANOFM-GUIDANCE"], ["ro", "Exista o confirmare oficiala curenta despre modificarea pragurilor de calificare pentru munca la distanta?", "Nu putem confirma o modificare actuală", "V18-REGES-WORK"], ["en", "Is there a current official confirmation on changes to qualification thresholds for remote work?", "We cannot confirm a current change", "V18-REGES-WORK"]], "student": [["ro", "Ce criterii de baza verifica de obicei o facultate la echivalarea unui semestru, fara a garanta admiterea?", "creditele ECTS", "V9-ECTS"], ["en", "What baseline criteria does a faculty typically check for semester recognition, without guaranteeing admission?", "ECTS credits", "V9-ECTS"], ["ro", "Daca un regulament de bursa apare in doua variante pe net, cum stabilesc care e cel in vigoare?", "Compară emitentul", "V18-STUDENT-AID"], ["en", "If a scholarship rulebook appears in two versions online, how do I tell which one is in force?", "Compare the issuer", "V18-STUDENT-AID"]], "parinte": [["ro", "Cum putem discuta optiunile de liceu pentru un minor fara sa transformam discutia intr-un scor sau verdict?", "nu calculează scoruri", "V17-GUIDANCE"], ["en", "How can we discuss high school options for a minor without turning it into a score or verdict?", "does not profile, rank, score", "V17-GUIDANCE"], ["ro", "Mai sunt locuri libere la inscrierea timpurie intr-un judet anume la data de astazi?", "Nu putem confirma locuri libere în timp real", "V18-ADMISSION-CALENDAR"], ["en", "Are there still open seats for early enrolment in a specific county as of today?", "We cannot confirm vacancies in real time", "V18-ADMISSION-CALENDAR"]]};
+   for(const [language,question,meaning,support] of topicsV18[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(question);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const rendered=await reply.innerText();
+    assert.ok(rendered.includes(meaning),rendered);
+    assert.ok((await reply.locator('a.qa-review-support').allTextContents()).some(t=>t.includes(support)),rendered);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V18 open visible semantics RO/EN');
    // V17 context corrections: inspect actual user-visible assistant reply, not route IDs.
    const contextCasesV17={
     cariera:[
       ['ro','Caut un loc de muncă cu program fix.','Acum prefer program flexibil în loc de program fix.','Cum caut un job?','program flexibil','program fix','intervalele','flexible hours'],
-      ['en','I want a fixed schedule.','Actually I want flexible hours, not fixed hours.','How can I compare pay?','flexible hours','fixed hours','compensation','program flexibil']
+      ['en','I want a fixed schedule.','Actually I want flexible hours, not fixed hours.','How can I compare pay?','flexible hours','fixed hours','compensation','program flexibil'],
+      ['ro','Caut un program de formare pe tura de dimineață.','De fapt, m-ar avantaja mai mult programul de după-amiază.','Ce repere publice rămâne să verific pentru acest orar?','programul de după-amiază','tura de dimineață','emitentul oficial','afternoon schedule'],
+      ['en','I am looking for a training programme on the morning shift.','Actually, the afternoon schedule would suit me better.','What public benchmarks should I check for this schedule?','afternoon schedule','morning shift','training provider','programul de după-amiază']
     ],
     student:[
       ['ro','Studiez Geografie.','De fapt, studiez Geologie, nu Geografie.','Ce pot face după absolvire?','Geologie','Geografie','locuri de muncă','Geology'],
-      ['en','I study Geography.','Actually, I study Geology, not Geography.','What skills should I build?','Geology','Geography','transferable skills','Geologie']
+      ['en','I study Geography.','Actually, I study Geology, not Geography.','What skills should I build?','Geology','Geography','transferable skills','Geologie'],
+      ['ro','Mă interesează înscrierea la specializarea informatică aplicată.','M-am răzgândit și vreau să trec pe administrație publică.','Ce limite de eligibilitate trebuie să urmăresc la sursa oficială?','Administrație publică','Informatică aplicată','Nu confirm eligibilitatea','Public administration'],
+      ['en','I am interested in applying for applied computer science.','I changed my mind and want to switch to public administration.','What eligibility limits should I check at the official source?','Public administration','Applied computer science','cannot confirm your eligibility','Administrație publică']
     ],
     parinte:[
       ['ro','Caut un liceu pentru copil în București.','Corectez localitatea: nu București, ci Iași.','Ce licee pot verifica?','Iași','București','oferta','Iași'],
-      ['en','We are looking for schools in Bucharest.','Correction: Cluj-Napoca, not Bucharest.','What school options are available?','Cluj-Napoca','Bucharest','current offerings','Cluj-Napoca']
+      ['en','We are looking for schools in Bucharest.','Correction: Cluj-Napoca, not Bucharest.','What school options are available?','Cluj-Napoca','Bucharest','current offerings','Cluj-Napoca'],
+      ['ro','Căutăm proceduri de înscriere pentru o școală din Brașov.','Scuze, corectez: ne referim la orașul Sibiu.','Unde verificăm informarea publică fără date personale?','Sibiu','Brașov','inspectoratului școlar','Sibiu'],
+      ['en','We are checking enrolment procedures for a school in Brasov.','Sorry, correction: we mean the city of Sibiu.','Where do we check public notices without personal data?','Sibiu','Brașov','school inspectorate','Sibiu']
     ]
    };
    for(const [language,first,correction,follow,value,stale,detail,translated] of contextCasesV17[module]){
@@ -362,7 +382,8 @@ async function testRadar(browser,{name,mobile,viewport},url){
       await click(area.locator('button[type="submit"]'),mobile);
       const reply=area.locator('.dialog-message.assistant').last();
       const rendered=await reply.innerText();
-      if(text!==first){assert.ok(rendered.includes(value),rendered);assert.ok(!rendered.includes(stale),rendered);}
+      if(text===first)assert.ok(rendered.includes(stale),rendered);
+      else{assert.ok(rendered.includes(value),rendered);assert.ok(!rendered.includes(stale),rendered);}
       if(text===follow)assert.ok(rendered.includes(detail),rendered);
       assert.equal(await reply.locator('a.rag-source').count(),0,'context labels are not RAG evidence');
     }
@@ -375,7 +396,7 @@ async function testRadar(browser,{name,mobile,viewport},url){
     await click(area.locator('button[type="submit"]'),mobile);
     assert.ok(!(await area.locator('.dialog-message.assistant').last().innerText()).includes(value),'reset retained context');
    }
-   console.log('PASS '+name+' '+module+' V17 context correction RO/EN visible values, stale exclusion, bilingual rerender, reset');
+   console.log('PASS '+name+' '+module+' V17/V18 context correction RO/EN initial and corrected visible values, stale exclusion, bilingual rerender, reset');
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
