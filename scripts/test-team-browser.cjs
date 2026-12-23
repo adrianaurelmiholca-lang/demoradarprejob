@@ -432,6 +432,47 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await area.locator('.dialog-message.user').count(),0);
    }
    console.log('PASS '+name+' '+module+' V20 bounded topics visible semantic and reset RO/EN');
+   const topicsV21={"cariera": [["ro", "Este confirmata oficial o modificare a pragului de vechime pentru un post tehnic?", "Nu pot confirma modificarea pragului"], ["en", "Is a change to the seniority threshold for a technical role officially confirmed?", "I cannot confirm a threshold change"], ["ro", "Cum interpretăm simbolurile dintr-un manual de filatelie?", "Nu am identificat un subiect acoperit"], ["en", "How do we interpret symbols in a philately manual?", "I could not identify a sufficiently covered topic"]], "student": [["ro", "Ce precizari lipsesc daca nu stiu forma de finantare sau anul de studiu la inscriere?", "anul de studiu sau sesiunea"], ["en", "What details are missing if I do not know the funding type or study year for enrolment?", "study year or round"], ["ro", "Cum clasificăm un mineral rar dintr-o colecție?", "Nu am identificat un subiect acoperit"], ["en", "How do we classify a rare mineral in a collection?", "I could not identify a sufficiently covered topic"]], "parinte": [["ro", "Cum verificam criteriile publice de inscriere fara sa introducem date despre minor?", "nu solicităm date personale"], ["en", "How do we verify public enrolment criteria without entering details about a minor?", "do not collect, store, save or request personal data"], ["ro", "Cum alegem o ramă pentru pictură?", "Nu am identificat un subiect acoperit"], ["en", "How do we choose a picture frame?", "I could not identify a sufficiently covered topic"]]};
+   const casesV21={"cariera": [["ro", "Analizăm cerințele unui post.", "Schimbăm subiectul: mă interesează activitatea în logistică.", "Ce repere oficiale verificăm?", "cerințe ale unui post", "logistică și procese", "ANOFM", "logistics and processes"], ["en", "We are reviewing job requirements.", "Change the topic: I am interested in logistics activities.", "Which public benchmarks should we check?", "job requirements", "logistics and processes", "ANOFM", "logistică și procese"]], "student": [["ro", "Analizam conditiile pentru caminul universitar de vara.", "Schimbam subiectul pe echivalarea unui curs facultativ.", "Care este procedura oficiala de verificare pentru acest nou subiect?", "cazare în cămin universitar", "recunoașterea sau echivalarea unui curs", "ECTS", "recognition or equivalence of a course"], ["en", "We were reviewing conditions for the summer university dorm.", "Change the topic to recognising an elective course.", "What is the official verification procedure for this new topic?", "university accommodation", "recognition or equivalence of a course", "ECTS", "recunoașterea sau echivalarea unui curs"], ["ro", "Analizăm căminele universitare.", "Acum vreau echivalarea unui curs în loc de cazare.", "Ce documente publice verific pentru acest subiect?", "cazare în cămin universitar", "recunoașterea sau echivalarea unui curs", "ECTS", "recognition or equivalence of a course"], ["en", "We are reviewing student housing.", "Now I want course recognition instead of accommodation.", "Which public documents do I check for this topic?", "university accommodation", "recognition or equivalence of a course", "ECTS", "recunoașterea sau echivalarea unui curs"], ["ro", "Mă interesează cazarea în cămin.", "Corectez: subiect sintetic neacoperit zeta.", "Ce documente publice verific pentru subiectul nou?", "cazare în cămin universitar", "Nu am identificat un subiect acoperit", "secretariatul", "I could not identify a sufficiently covered topic"], ["en", "I am interested in student accommodation.", "Correction: unsupported synthetic topic zeta.", "Which public documents do I check for the new topic?", "university accommodation", "I could not identify a sufficiently covered topic", "registrar", "Nu am identificat un subiect acoperit"]], "parinte": [["ro", "Cautam reguli despre transportul scolar judetean.", "Rectificam: trecem la regulamentul consiliului de administratie.", "Ce documente publice raman de consultat fara date personale?", "transport școlar", "regulamente și guvernanță școlară", "ROFUIP", "school rules and governance"], ["en", "We were looking for rules on county school transport.", "Correction: we are switching to the governing board regulations.", "Which public documents remain to check without personal data?", "school transport", "school rules and governance", "ROFUIP", "regulamente și guvernanță școlară"], ["ro", "Căutăm informații privind transportul școlar.", "Anulăm transportul școlar.", "Ce documente publice rămâne să verificăm?", "transport școlar", "Nu am identificat un subiect acoperit", "inspectoratul școlar", "I could not identify a sufficiently covered topic"], ["en", "We are looking for information on school transport.", "Cancel school transport.", "Which public documents remain to check?", "school transport", "I could not identify a sufficiently covered topic", "school inspectorate", "Nu am identificat un subiect acoperit"]]};
+
+   for(const [language,q,expected] of topicsV21[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const coverage=area.locator('details.scope-catalogue');
+    await click(coverage.locator('summary'),mobile);
+    assert.ok((await coverage.innerText()).includes(language==='ro'?'Orientare locală':'Local guidance'));
+    await area.locator('textarea').fill(q);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const t=await reply.innerText();assert.ok(t.includes(expected),t);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+    if(!/Nu colectăm|We do not collect/.test(t)){
+      const link=reply.locator('a.scope-source');assert.equal(await link.count(),1);
+      assert.ok((await link.getAttribute('href')).startsWith('https://'));
+      assert.ok((await link.getAttribute('rel')).includes('noopener'));
+    }
+   }
+   for(const [language,a,b,c,first,target,detail,translated] of casesV21[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [i,q] of [a,b,c].entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const t=await reply.innerText();assert.ok(t.includes(i===0?first:target),t);
+      if(i>0)assert.ok(!t.includes(first)&&!t.includes('zeta'),t);
+      if(i===2)assert.ok(t.includes(detail),t);
+      assert.equal(await reply.locator('a.rag-source').count(),0);
+    }
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    await area.locator('textarea').fill(language==='ro'?'Ce documente publice verific pentru acest subiect?':'Which public documents do I check for this topic?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    const cleared=await area.locator('.dialog-message.assistant').last().innerText();
+    if(!/Nu am identificat|I could not identify/.test(target))assert.ok(!cleared.includes(target)&&!cleared.includes(translated),cleared);
+   }
+   console.log('PASS '+name+' '+module+' V21 catalogue and visible scoped answers, polarity, unknown, RO/EN rerender/reset');
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
