@@ -403,6 +403,35 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.ok(!(await area.locator('.dialog-message.assistant').last().innerText()).includes(value),'reset retained context');
    }
    console.log('PASS '+name+' '+module+' V17/V18/V19 context correction RO/EN initial and corrected visible values, stale exclusion, bilingual rerender, reset');
+   const topicsV20={"cariera": [["ro", "Putem estima acum disponibilitatea viitoare a posturilor tehnice fara sa avem un registru actualizat al angajatorilor?", "Nu pot estima disponibilitatea viitoare"], ["en", "Can we estimate future availability of technical roles now without an up-to-date employer registry?", "I cannot estimate future job availability"]], "student": [["ro", "Ce etape administrative trebuie parcurse pentru a cere o adeverinta de plan de invatamant de la secretariat?", "Întreabă secretariatul"], ["en", "What administrative steps are needed to request a curriculum certificate from the registrar's office?", "Ask the registrar"]], "parinte": [["ro", "Cum evitam incadrarea copilului intr-un profil de risc atunci cand discutam despre acomodarea scolara?", "nu solicităm date personale"], ["en", "How do we avoid placing a child into a risk profile when discussing school adjustment?", "do not collect, store, save or request personal data"]]};
+   const casesV20={"cariera": [["ro", "Am notat preferinta pentru consultanta de proiect in sectorul energetic.", "Rectificarea este ca ramanem pe analiza de procese logistice.", "Ce repere publice verificam in continuare pentru acest domeniu?", "sectorul energetic", "logistică și procese", "ANOFM", "logistics and processes"], ["en", "I noted a preference for project consulting in the energy sector.", "The correction is that we are staying with logistics process analysis.", "Which public benchmarks should we check next for this field?", "energy sector", "logistics and processes", "ANOFM", "logistică și procese"]], "student": [["ro", "Initial am comparat burse de performanta pentru semestrul de iarna.", "Inlocuieste optiunea cu bursele sociale de mobilitate.", "Care sunt conditiile de baza mentionate in regulamentul public?", "burse de performanță", "sprijin social și mobilitate academică", "metodologia de burse", "social support and academic mobility"], ["en", "Initially I compared merit scholarships for the winter semester.", "Replace that option with social mobility grants.", "What baseline conditions are stated in the public regulations?", "merit scholarships", "social support and academic mobility", "scholarship methodology", "sprijin social și mobilitate academică"]], "parinte": [["ro", "Discutam despre transferul de la o scoala din cartierul Colentina.", "Anuleaza zona anterioara; ne intereseaza doar sectorul Cotroceni.", "Ce informatii oficiale raman de consultat fara date de identificare?", "transfer școlar", "zona nouă discutată", "inspectoratului școlar", "newly discussed area"], ["en", "We were discussing a transfer from a school in the Colentina area.", "Cancel the earlier area; we only mean the Cotroceni district.", "What official information remains to check without identifiers?", "school transfer", "newly discussed area", "school inspectorate", "zona nouă discutată"]]};
+
+   for(const [language,q,expected] of topicsV20[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(q);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const t=await area.locator('.dialog-message.assistant').last().innerText();
+    assert.ok(t.includes(expected),t);
+   }
+   for(const [language,a,b,c,first,target,detail,translated] of casesV20[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [i,q] of [a,b,c].entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const t=await reply.innerText();assert.ok(t.includes(i===0?first:target),t);
+      if(i>0&&module!=='parinte')assert.ok(!t.includes(first),t);
+      if(i>0&&module==='parinte')assert.ok(!/Colentina|Cotroceni/.test(t)&&/Nu am identificat exact|I have not identified the exact/.test(t),t);
+      if(i===2)assert.ok(t.includes(detail),t);
+      assert.equal(await reply.locator('a.rag-source').count(),0);
+    }
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V20 bounded topics visible semantic and reset RO/EN');
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
