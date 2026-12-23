@@ -323,6 +323,59 @@ async function testRadar(browser,{name,mobile,viewport},url){
       assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
     }
    }
+   // V17 new topical answers: visible meaning and bounded references.
+   const topicsV17={"cariera": [["ro", "Cum se verifică dacă o ocupație din catalogul european are corespondent în clasificarea națională fără a presupune echivalare automată?", "mai largă", "V17-ESCO-MAPPING"], ["en", "How do I verify whether an occupation in the European catalogue has a counterpart in the national classification without assuming automatic equivalence?", "broader", "V17-ESCO-MAPPING"], ["ro", "Ce criterii oficiale stau la baza recunoașterii competențelor dobândite prin formare non-formală?", "standard relevant", "V17-VALIDATION"], ["en", "What official criteria underpin the recognition of competences acquired through non-formal training?", "relevant standard", "V17-VALIDATION"], ["ro", "O agenție privată susține că are acces prioritar la bugete publice de reconversie — cum evaluez riscul comercial al afirmației?", "instituția finanțatoare", "V17-ANOFM-TRAINING"], ["en", "A private agency claims priority access to public reskilling budgets — how do I assess the commercial risk of that claim?", "funding authority", "V17-ANOFM-TRAINING"], ["ro", "Există o confirmare oficială în vigoare privind modificarea pragului de impozitare pentru contractele de colaborare?", "data intrării în vigoare", "V17-ANAF-ASSIST"], ["en", "Is there a confirmed official update regarding a change to the tax threshold for freelance contracts?", "effective date", "V17-ANAF-ASSIST"]], "student": [["ro", "Cum delimitez o cerere de mobilitate academică atunci când nu am precizat încă ciclul de studiu sau limba de predare?", "limba de predare", "V15-ERASMUS"], ["en", "How do I frame an academic mobility inquiry when I haven't specified the study cycle or language of instruction yet?", "language of instruction", "V15-ERASMUS"], ["ro", "Unde pot verifica dacă un supliment la diplomă respectă formatul standard european?", "instituția emitentă", "V17-DIPLOMA-SUPPLEMENT"], ["en", "Where can I check whether a diploma supplement follows the standard European format?", "issuing institution", "V17-DIPLOMA-SUPPLEMENT"]], "parinte": [["ro", "Ce înseamnă „loc garantat” într-o broșură de cursuri pregătitoare plătite față de criteriile oficiale de înscriere?", "ofertă comercială", "V15-CONSUMER"], ["en", "What does \"guaranteed seat\" in a paid preparatory-course brochure mean compared with official enrolment criteria?", "commercial offer", "V15-CONSUMER"], ["ro", "S-a publicat vreo decizie confirmată care să elimine etapele de verificare pentru bursele sociale în acest trimestru?", "data intrării în vigoare", "V17-SCHOOL-BURSARY"], ["en", "Has any confirmed decision been published eliminating verification steps for social scholarships this quarter?", "effective date", "V17-SCHOOL-BURSARY"], ["ro", "Cum putem discuta acasă despre opțiunile de studiu fără să transformăm o etapă de informare într-un verdict final?", "nu profilează copilul", "V17-GUIDANCE"], ["en", "How can we discuss study options at home without turning an information stage into a final verdict?", "does not profile the child", "V17-GUIDANCE"]]};
+   for(const [language,question,meaning,support] of topicsV17[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(question);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const rendered=await reply.innerText();
+    assert.ok(rendered.includes(meaning),rendered);
+    assert.ok((await reply.locator('a.qa-review-support').allTextContents()).some(t=>t.includes(support)),rendered);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V17 topical visible semantics RO/EN');
+   // V17 context corrections: inspect actual user-visible assistant reply, not route IDs.
+   const contextCasesV17={
+    cariera:[
+      ['ro','Caut un loc de muncă cu program fix.','Acum prefer program flexibil în loc de program fix.','Cum caut un job?','program flexibil','program fix','intervalele','flexible hours'],
+      ['en','I want a fixed schedule.','Actually I want flexible hours, not fixed hours.','How can I compare pay?','flexible hours','fixed hours','compensation','program flexibil']
+    ],
+    student:[
+      ['ro','Studiez Geografie.','De fapt, studiez Geologie, nu Geografie.','Ce pot face după absolvire?','Geologie','Geografie','locuri de muncă','Geology'],
+      ['en','I study Geography.','Actually, I study Geology, not Geography.','What skills should I build?','Geology','Geography','transferable skills','Geologie']
+    ],
+    parinte:[
+      ['ro','Caut un liceu pentru copil în București.','Corectez localitatea: nu București, ci Iași.','Ce licee pot verifica?','Iași','București','oferta','Iași'],
+      ['en','We are looking for schools in Bucharest.','Correction: Cluj-Napoca, not Bucharest.','What school options are available?','Cluj-Napoca','Bucharest','current offerings','Cluj-Napoca']
+    ]
+   };
+   for(const [language,first,correction,follow,value,stale,detail,translated] of contextCasesV17[module]){
+    const opposite=language==='ro'?'en':'ro';
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    for(const text of [first,correction,follow]){
+      await area.locator('textarea').fill(text);
+      await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const rendered=await reply.innerText();
+      if(text!==first){assert.ok(rendered.includes(value),rendered);assert.ok(!rendered.includes(stale),rendered);}
+      if(text===follow)assert.ok(rendered.includes(detail),rendered);
+      assert.equal(await reply.locator('a.rag-source').count(),0,'context labels are not RAG evidence');
+    }
+    await click(page.locator('button[data-lang="'+opposite+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    await area.locator('textarea').fill(follow);
+    await click(area.locator('button[type="submit"]'),mobile);
+    assert.ok(!(await area.locator('.dialog-message.assistant').last().innerText()).includes(value),'reset retained context');
+   }
+   console.log('PASS '+name+' '+module+' V17 context correction RO/EN visible values, stale exclusion, bilingual rerender, reset');
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
