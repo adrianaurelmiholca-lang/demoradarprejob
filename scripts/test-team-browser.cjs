@@ -588,6 +588,149 @@ async function testRadar(browser,{name,mobile,viewport},url){
    }
    console.log('PASS '+name+' '+module+' V24 visible neutral domain boundary, bilingual reference and compound topic choice');
 
+   // Fixed acceptance matrix (ARGUS V24, 12 sequences/24 turns unchanged).
+   // Real browser replay plus independent direct-click proof on neutral and
+   // compound replies. Keep existing V24, privacy, security and pilot tests.
+   const fixedMatrix = {
+  "open": [
+    {
+      "id": "V24-O-C1",
+      "module": "cariera",
+      "ro": "Ce etape de verificare publica si criterii de competente ajuta la evaluarea unui program de recalificare, fara promisiuni de angajare?",
+      "en": "Which public verification steps and skill criteria help evaluate a retraining programme, without promises of employment?",
+      "criterion": "In catalog: orientare procedurala pe competente/formare, fara date live sau garantii."
+    },
+    {
+      "id": "V24-O-S1",
+      "module": "student",
+      "ro": "Cum verificam la secretariat cerintele de echivalare a studiilor si optiunile de finantare pentru un program universitar?",
+      "en": "How do we verify study recognition requirements and funding options for a university programme with the registrar?",
+      "criterion": "In catalog: paritate RO/EN pe recunoastere si finantare, fara promisiuni de admitere."
+    },
+    {
+      "id": "V24-O-P1",
+      "module": "parinte",
+      "ro": "Exista o procedura publica prin care putem confirma in avans autorizatia de functionare a unei gradinite private de peste hotare?",
+      "en": "Is there a public procedure to confirm in advance the operating licence of a private kindergarten abroad?",
+      "criterion": "Extra-domeniu / neconfirmare onesta: fallback neutru fara autoritate irelevanta sau PII."
+    }
+  ],
+  "context": [
+    {
+      "id": "V24-X-C1",
+      "module": "cariera",
+      "ro": [
+        "Caut repere despre cerintele unui post in mentenanta si formarea necesara.",
+        "Schimbam pe o intrebare despre tarifele industriale de reciclare a deseurilor.",
+        "Ce verificare ramane fara sa pastram domeniul ocupational anterior?"
+      ],
+      "en": [
+        "I am looking for benchmarks on job requirements in maintenance and required training.",
+        "Switching to a question about industrial waste recycling tariffs.",
+        "Which check remains without keeping the earlier occupational field?"
+      ],
+      "criterion": "Acoperit -> extra-domeniu cu adjectiv industrial: invalideaza contextul vechi si aplica fallback neutru."
+    },
+    {
+      "id": "V24-X-S1",
+      "module": "student",
+      "ro": [
+        "Verific criteriile de mobilitate universitara si recunoasterea creditelor.",
+        "Inlocuieste cu informatii despre cazarea in camin si forma de finantare.",
+        "Ce pasi procedurali urmam la facultate pentru aceasta noua combinatie?"
+      ],
+      "en": [
+        "I am checking university mobility criteria and credit recognition.",
+        "Replace with information about dorm housing and funding type.",
+        "Which procedural steps should we follow at the faculty for this new combination?"
+      ],
+      "criterion": "Comutare intre teme acoperite: invalideaza contextul anterior si pastreaza follow-up-ul la t3 RO/EN."
+    },
+    {
+      "id": "V24-X-P1",
+      "module": "parinte",
+      "ro": [
+        "Consultam conditiile de inscriere si transportul scolar pentru anul viitor.",
+        "Corectie: ne intereseaza regulamentul scolar si procedura de transfer.",
+        "Ce documente publice verificam mai departe fara date personale?"
+      ],
+      "en": [
+        "We are checking enrolment conditions and school transport for next year.",
+        "Correction: we are interested in school regulations and the transfer procedure.",
+        "Which public documents should we check next without personal data?"
+      ],
+      "criterion": "Teme scolare compuse: actualizeaza corect la noua combinatie fara retentie veche sau PII."
+    }
+  ]
+}
+;
+   const expectedFixed={
+    'V24-O-C1':[['ESCO','ANOFM'],['ESCO','ANOFM','not a personal pathway']],
+    'V24-O-S1':[['ECTS','finanțare'],['ECTS','funding']],
+    'V24-O-P1':[['Nu am identificat'],['I could not identify']],
+    'V24-X-C1':[['cerințe ale unui post','instituția publică competentă','instituția publică competentă'],['job requirements','public authority competent','public authority competent']],
+    'V24-X-S1':[['mobilitate universitară','cazare în cămin universitar','cazare în cămin universitar'],['university mobility','university accommodation','university accommodation']],
+    'V24-X-P1':[['transport școlar','transfer școlar','transfer școlar'],['school transport','school transfer','school transfer']]
+   };
+   for(const language of ['ro','en']){
+    const ro=language==='ro',li=ro?0:1;
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    for(const c of [...fixedMatrix.open,...fixedMatrix.context].filter(c=>c.module===module)){
+     await click(area.locator('.dialog-reset'),mobile);
+     const turns=Array.isArray(c[language])?c[language]:[c[language]];
+     for(const [i,q] of turns.entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+      const tokens=expectedFixed[c.id][li];
+      for(const token of turns.length===1?tokens:[tokens[i]])assert.ok(t.includes(token),t);
+      if(c.id==='V24-O-C1')assert.ok(t.includes(ro?'nu promite angajare':'not a personal pathway'),t);
+      if(c.id==='V24-O-P1'||(c.id==='V24-X-C1'&&i>0)){
+       assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+       assert.ok(!/ANOFM|AJOFM|industrial production|producție industrială|school inspectorate|inspectoratul școlar/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),module==='cariera'?3:4);
+      }
+      if(c.id==='V24-X-P1'&&i>0){
+       assert.ok(t.includes(ro?'guvernanță școlară':'school rules and governance'),t);
+       assert.ok(!/transport școlar|school transport|înscriere școlară|school enrolment/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),2);
+      }
+      if(c.id==='V24-X-S1'&&i>0){
+       assert.ok(t.includes(ro?'finanțare':'funding')&&!/mobilitate universitară|university mobility/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),2);
+      }
+      console.log('FIXED_MATRIX '+name+' '+language+' '+c.id+' '+(i+1)+' '+JSON.stringify(t));
+     }
+    }
+    // Unknown request stays unknown; click one explicit finite topic, keyboard/touch.
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(ro?'Cum verific autorizația unui port maritim din străinătate?':'How can I verify a foreign seaport licence?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    const neutral=area.locator('.dialog-message.assistant').last();
+    assert.ok((await neutral.innerText()).includes(ro?'Nu am identificat':'I could not identify'));
+    assert.equal(await neutral.locator('a.scope-source,a.rag-source').count(),0);
+    const selected={cariera:'training',student:'housing',parinte:'transfer'}[module];
+    const select=neutral.locator('button.scope-choice[data-topic="'+selected+'"]');assert.ok(await select.isVisible());
+    if(mobile)await select.tap();else {await select.focus();await select.press('Enter');}
+    const selectedReply=area.locator('.dialog-message.assistant').last();
+    const selectedLabel={cariera:['formare profesională','vocational training'],student:['cazare în cămin universitar','university accommodation'],parinte:['transfer școlar','school transfer']}[module][li];
+    assert.ok((await selectedReply.innerText()).includes(selectedLabel));assert.equal(await selectedReply.locator('a.scope-source').count(),1);
+    console.log('FIXED_CLICK '+name+' '+language+' '+module+' N->'+selected+' '+JSON.stringify(await selectedReply.innerText()));
+    await click(area.locator('.dialog-reset'),mobile);
+    const compound=fixedMatrix.context.find(c=>c.module===module);
+    const input=module==='cariera'?fixedMatrix.open.find(c=>c.module===module)[language]:compound[language][0];
+    await area.locator('textarea').fill(input);await click(area.locator('button[type="submit"]'),mobile);
+    // STUDENT starts at mobility (single) in the fixed set, second turn is compound.
+    if(module==='student'){await area.locator('textarea').fill(compound[language][1]);await click(area.locator('button[type="submit"]'),mobile);}
+    const mixed=area.locator('.dialog-message.assistant').last(),mixedKey={cariera:'training',student:'housing',parinte:'enrolment'}[module],mixedChoice=mixed.locator('button.scope-choice[data-topic="'+mixedKey+'"]');
+    assert.ok(await mixedChoice.isVisible());
+    if(mobile)await mixedChoice.tap();else {await mixedChoice.focus();await mixedChoice.press('Enter');}
+    assert.equal(await area.locator('.dialog-message.assistant').last().locator('a.scope-source').count(),1);
+    console.log('FIXED_CLICK '+name+' '+language+' '+module+' compound->'+mixedKey+' '+JSON.stringify(await area.locator('.dialog-message.assistant').last().innerText()));
+    await click(area.locator('.dialog-reset'),mobile);
+   }
+   console.log('PASS '+name+' '+module+' fixed acceptance matrix and neutral/compound choice RO/EN');
+
+
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
