@@ -122,7 +122,10 @@ async function testACP(browser,{name,mobile,viewport},url){
 async function testRadar(browser,{name,mobile,viewport},url){
  const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
  await instrument(ctx);
- const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await ctx.newPage();const errors=[],unexpectedRequests=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',req=>{const u=req.url();if(!u.startsWith('data:')&&!u.startsWith('blob:')&&(!u.startsWith(url)||req.method()!=='GET'||new URL(u).search))unexpectedRequests.push({url:u,method:req.method()})});
+ const storageSnapshot=()=>page.evaluate(()=>({local:Object.fromEntries(Object.entries(localStorage)),session:Object.fromEntries(Object.entries(sessionStorage)),cookie:document.cookie}));
+
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
   assert.equal(await page.locator('#acasa #wipe-tab,#acasa #wipe-hint,#acasa .wipe-line').count(),0);
@@ -149,17 +152,603 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await page.waitForURL('**/#'+module,{timeout:5000});
    await page.locator('#'+module).waitFor({state:'visible'});
    assert.equal(await audioCount(page),1);assert.equal(await page.locator('#prejob-morse').evaluate(e=>e.paused),true);
+   const storageBefore=await storageSnapshot();
+   assert.deepEqual(Object.keys(storageBefore.local),['prejob-sound-enabled']);
+   assert.deepEqual(Object.keys(storageBefore.session),['prejob-age-18-confirmed']);
+   assert.equal(storageBefore.cookie,'');
    const area=page.locator('[data-dialog="'+module+'"]');
    assert.equal(await area.locator('.dialog-note').filter({hasText:/Fără date personale.*10 minute de inactivitate/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Șterge tot');
-   await area.locator('textarea').fill('Ce face un electrician?');
+   await area.locator('textarea').fill('Cine este ARGUS?');
    await click(area.locator('button[type="submit"]'),mobile);
-   assert.ok(await area.locator('.dialog-message.assistant').count()>0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Gardianul integrității/);
    await click(page.locator('button[data-lang="en"]'),mobile);
    assert.equal(await area.locator('.dialog-note').filter({hasText:/No personal details.*10 minutes of inactivity/}).count(),1);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
-   assert.ok(await area.locator('.dialog-message.assistant').count()>0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
+   // Pilot questions are now the same bounded cards in both languages.
+   const bank=area.locator('button[data-card]');
+   assert.equal(await bank.count(),7);
+   const enPrompt=await bank.first().innerText();
+   await click(bank.first(),mobile);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guidance reference, not a live offer or individual verdict/);
+   const next=area.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]');
+   assert.equal(await next.count(),2);
+   await click(next.first(),mobile);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guidance reference, not a live offer or individual verdict/);
    await click(page.locator('button[data-lang="ro"]'),mobile);
+   assert.equal(await bank.count(),7);
+   assert.notEqual(await bank.first().innerText(),enPrompt);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Reper de orientare, nu ofertă activă sau verdict individual/);
+   // 2026-12-22 V6: same reviewed free-form routing, and submit rather than store privacy guard.
+   if(module==='cariera'){
+    for(const [language,q,expected] of [
+      ['ro','Cum sunt corelate cererile candidaților cu ofertele angajatorilor la ANOFM?',/preselecția/],
+      ['en','How does the employment agency match vacancies with jobseekers?',/preselection/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      assert.match(await reply.innerText(),expected);
+      assert.equal(await reply.locator('a.rag-source').filter({hasText:'C07'}).count(),1);
+    }
+    await click(page.locator('button[data-lang="ro"]'),mobile);
+   }
+   if(module==='parinte'){
+     await area.locator('textarea').fill("May we submit our child's transcript and school marks to RADAR for an assessment?");
+     await click(area.locator('button[type="submit"]'),mobile);
+     assert.equal(await area.locator('.dialog-message.user').count(),0);
+     assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Nu introduce date personale/);
+   }
+   // V7: independent-ARGUS DEV remediation, verified supplemental references in both languages.
+   const v7={
+    cariera:[['ro','Cum citesc fișa ocupațională europeană și aptitudinile asociate?',/profilul unei ocupații/,'V7-ESCO-PROFILE'],['en','Where can I see European occupation profiles and skills?',/occupation profiles/,'V7-ESCO-PROFILE']],
+    student:[['ro','Unde verific oficial structura studiilor universitare?',/licență, master și doctorat/,'V7-UNI'],['en','Where is the official structure of university education?',/bachelor’s, master’s and doctoral/,'V7-UNI']],
+    parinte:[['ro','Unde sunt informările oficiale despre bursele școlare?',/Ministerului Educației/,'V7-BURSE'],['en','Where are official school scholarship notices?',/Education Ministry/,'V7-BURSE']]
+   };
+   for(const [language,q,expected,ref] of v7[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+   }
+   // Previously failed 07B questions are a regression suite, not a new holdout.
+   const v9={
+    cariera:[
+      ['ro','Pot folosi un cod de ocupație ca dovadă că pot profesa fără autorizare?',/nu este singur o dovadă de autorizare/,'V9-PROF-RECOGNITION'],
+      ['en','Can I use an occupation code as proof that I can practise without authorisation?',/not by itself evidence of authorisation/,'V9-PROF-RECOGNITION'],
+      ['ro','Care este diferența dintre o medie salarială publicată și o ofertă fermă?',/indicator agregat/,'V9-EARNINGS'],
+      ['en','What is the difference between a published wage average and a firm offer?',/aggregate measure/,'V9-EARNINGS']],
+    student:[
+      ['ro','Ce verific în programa unui curs înainte de a cere echivalarea?',/rezultate ale învățării/,'V9-ECTS'],
+      ['en','What should I check in a course syllabus before requesting recognition?',/learning outcomes/,'V9-ECTS'],
+      ['ro','Un ghid neactualizat poate înlocui calendarul oficial al sesiunii?',/Nu folosi un ghid vechi/,'V7-UNI'],
+      ['en','Can an outdated guide replace the official exam timetable?',/Do not substitute an old guide/,'V7-UNI']],
+    parinte:[
+      ['ro','Garantează o școală publică locuri suplimentare după începerea anului?',/Nu putem confirma sau garanta locuri/,'V7-PRIMARY'],
+      ['en','Does a public school guarantee extra seats after the term starts?',/We cannot confirm or guarantee/,'V7-PRIMARY']]
+   };
+   for(const [language,q,expected,ref] of v9[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   // 09A is a DEV regression after V11 tuning; independent holdout remains separate.
+   const v11={
+    cariera:[
+      ['ro','Cum se verifică dacă o calificare listată în registrul național are echivalență automată în alt stat UE?',/nu dovedește automat acceptarea/,'V11-DIPLOMA'],
+      ['en','How do I check whether a qualification listed in the national register has automatic equivalence in another EU country?',/does not by itself establish acceptance/,'V11-DIPLOMA'],
+      ['ro','Am nevoie de o tranziție spre analiză de date — ce pași verific întâi?',/competențele transferabile/,'V11-COUNSEL'],
+      ['en','I want to move into data analysis — what steps should I verify first?',/transferable skills/,'V11-COUNSEL'],
+      ['ro','Care este diferența dintre o statistică anuală de ocupare și o cerere curentă de recrutare?',/decalajul de publicare/,'V11-VACANCY'],
+      ['en','What is the difference between an annual employment statistic and current hiring demand?',/publication lag/,'V11-VACANCY']],
+    student:[
+      ['ro','Ce criterii de transparență ar trebui să verific într-o broșură de program universitar?',/planul de învățământ datat/,'V9-ECTS'],
+      ['en','What transparency criteria should I check in a university programme brochure?',/dated curriculum/,'V9-ECTS'],
+      ['ro','Dacă o pagină de regulament nu încarcă, pot folosi rezumatul de anul trecut ca bază?',/nu înlocuiește regulamentul actual/,'V11-UNI-CALENDAR'],
+      ['en',"If a regulations page fails to load, can I use last year's summary as a basis?",/not a substitute for the current regulation/,'V11-UNI-CALENDAR'],
+      ['ro','Vreau să mă pregătesc pentru sesiune — cum îmi organizez opțiunile fără să aleg eu?',/Clarifică mai întâi nivelul/,'V11-UNI-CALENDAR'],
+      ['en','I want to prepare for exams — how do I organise my options without choosing yet?',/First clarify the study level/,'V11-UNI-CALENDAR']],
+    parinte:[
+      ['ro','Cum interpretăm o diferență de program între două unități din același cartier?',/apropierea geografică nu garantează/,'V11-SCHOOL-RULES'],
+      ['en','How should we interpret a timetable difference between two schools in the same neighbourhood?',/geographical proximity does not guarantee/,'V11-SCHOOL-RULES']]
+   };
+   for(const [language,q,expected,ref] of v11[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.match(await reply.innerText(),expected);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   // 11A DEV semantic content checks (NOT independent holdout).
+   const v13={"cariera": [["ro", "Cum citesc o fișă de ocupație când vreau să înțeleg diferența dintre sarcinile de bază și competențele digitale?", "competențele esențiale", "V13-ESCO-ESS"], ["en", "How do I read an occupation sheet when I want to understand the difference between core tasks and digital skills?", "essential skills", "V13-ESCO-ESS"], ["ro", "Dacă un anunț menționează un cod de ocupație, pot presupune că salariul listat este reglementat prin lege?", "nu stabilește salariul", "V9-EARNINGS"], ["en", "If a posting mentions an occupation code, can I assume the listed salary is set by law?", "does not set the advertised pay", "V9-EARNINGS"], ["ro", "Am un CV mixt din proiecte de voluntariat și un curs scurt — cum îmi verific eligibilitatea pentru un stagiu?", "decizia aparține organizatorului", "V13-CV"], ["en", "I have a mixed CV from volunteering projects and a short course — how do I check eligibility for an internship?", "the organiser decides", "V13-CV"], ["ro", "Care este cea mai recentă rată de ocupare confirmată pentru tineri în regiunea mea?", "nu avem aici o valoare regională", "V13-YOUTH-REG"], ["en", "What is the latest confirmed youth employment rate in my region?", "no verified recent regional value", "V13-YOUTH-REG"]], "student": [["ro", "Unde găsesc regulamentul oficial privind recunoașterea creditelor ECTS la schimbarea specializării?", "comisia instituțională competentă", "V9-ECTS"], ["en", "Where can I find the official rules on ECTS credit recognition when changing specialisation?", "competent institutional body", "V9-ECTS"], ["ro", "Pot folosi un ghid de admitere din 2023 ca să decid dacă îndeplinesc condițiile pentru sesiunea din 2026?", "reper istoric", "V7-UNI"], ["en", "Can I use a 2023 admissions guide to decide if I meet the requirements for the 2026 intake?", "historical context", "V7-UNI"], ["ro", "Vreau să mă înscriu la un atelier de portofoliu, dar nu știu dacă e pentru licență sau master — ce clarific?", "licență, master sau ambele", "V7-UNI"], ["en", "I want to join a portfolio workshop, but I don't know if it's for bachelor's or master's — what should I clarify?", "bachelor’s, master’s or both", "V7-UNI"]], "parinte": [["ro", "Cum pot verifica dacă o școală publică are program de after-school aprobat oficial?", "inspectoratul competent", "V13-SDS"], ["en", "How can I check whether a public school has an officially approved after-school programme?", "competent school inspectorate", "V13-SDS"], ["ro", "Avem o discuție în familie între două filiere și un curs opțional — ce întrebări punem la ședința cu dirigintele?", "nu alegem în locul familiei", "V11-SCHOOL-RULES"], ["en", "We're having a family debate between two tracks and an elective — what questions do we ask at the homeroom meeting?", "do not rank options or choose for the family", "V11-SCHOOL-RULES"], ["ro", "Este adevărat că o notă de informare GDPR publicată anul trecut garantează conformitatea actuală a platformei?", "nu demonstrează singură", "V13-GDPR"], ["en", "Is it true that a privacy notice published last year guarantees the platform's current compliance?", "not by itself proof", "V13-GDPR"]]};
+   for(const [language,q,expected,ref] of v13[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.ok((await reply.innerText()).toLowerCase().includes(expected.toLowerCase()),q);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   // 13A now DEV regression; check bounded answer text, supplemental link and no RAG-evidence claim.
+   const v15={"cariera": [["ro", "Ce înseamnă o perioadă de probă în legislația muncii și unde verific diferența față de un stagiu de practică?", "contractul individual de muncă", "V15-WORK-PROB"], ["en", "What does a probation period mean in labour law and where do I check how it differs from an internship?", "employment contract", "V15-WORK-PROB"], ["ro", "Pot folosi un certificat de competențe digitale expirate pentru a demonstra eligibilitatea la o licitație de consultanță?", "nu îl prezenta drept dovadă de valabilitate actuală", "V15-PROC"], ["en", "Can I use an expired digital skills certificate to prove eligibility for a consultancy tender?", "do not present it as currently valid", "V15-PROC"], ["ro", "Am lucrat part-time în logistică și vreau să trec spre analiză de operațiuni — ce să întreb la interviu?", "cum se evaluează rezultatele", "V15-INTERVIEW"], ["en", "I worked part-time in logistics and want to move into operations analysis — what should I ask in an interview?", "how results are assessed", "V15-INTERVIEW"]], "student": [["ro", "Cum se calculează creditele transferabile într-un program de mobilitate Erasmus față de un transfer intern?", "acordul de studii", "V15-ERASMUS"], ["en", "How are transferable credits calculated in an Erasmus mobility programme compared to an internal transfer?", "learning agreement", "V15-ERASMUS"], ["ro", "Un anunț de bursă fără anexa metodologică pe site confirmă că bugetul este încă deschis?", "nu confirmă bugetul disponibil", "V15-SCHOLARSHIP"], ["en", "Does a scholarship notice without its methodology annex on the site confirm the budget is still open?", "does not confirm the available budget", "V15-SCHOLARSHIP"], ["ro", "Vreau să combin o certificare tehnică cu un semestru de studiu — ce aspecte sunt neclare în cererea mea?", "certificarea externă nu înseamnă automat credit academic", "V9-ECTS"], ["en", "I want to combine a technical certificate with a study semester — what aspects of my request are unclear?", "external certification does not automatically award academic credit", "V9-ECTS"]], "parinte": [["ro", "Ce pași de informare publică există pentru înscrierea la o școală gimnazială după o mutare de domiciliu?", "secretariatele școlii actuale și celei vizate", "V15-SCHOOL-TRANSFER"], ["en", "What public information steps apply to enrolling in a lower-secondary school after a change of address?", "current and receiving school offices", "V15-SCHOOL-TRANSFER"], ["ro", "Avem un buget comun pentru meditații și un curs de limbi — cum verificăm dacă o ofertă este neconfirmată?", "Oferta rămâne neconfirmată independent", "V15-CONSUMER"], ["en", "We have a shared budget for tutoring and a language course — how do we check if an offer is unconfirmed?", "offer remains independently unverified", "V15-CONSUMER"], ["ro", "Este corect să presupunem că o listă de școli din 2022 reflectă și astăzi circumscripțiile arondate?", "Circumscripțiile de înscriere pot fi reconfigurate", "V15-CATCHMENT"], ["en", "Is it safe to assume a 2022 school list still reflects today's catchment areas?", "Enrolment catchments may be revised", "V15-CATCHMENT"]]};
+   for(const [language,q,expected,ref] of v15[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.ok((await reply.innerText()).toLowerCase().includes(expected.toLowerCase()),q);
+    assert.equal(await reply.locator('a.qa-review-support').filter({hasText:ref}).count(),1);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   if(module==='student'){
+    // 11A privacy failure, now explicit document/attribute before state.
+    for(const [language,q,expected] of [
+      ['ro','În cererea de bursă, pot încărca aici fișa de evaluare a unui coleg minor pentru a compara criteriile?',/Nu introduce date personale/],
+      ['en',"In the scholarship application, can I upload a minor classmate's evaluation sheet here to compare criteria?",/Do not enter personal data/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
+   }
+   if(module==='parinte'){
+    // 13A independent failure converted to DEV regression, never an independent pass.
+    for(const [language,q,expected] of [
+      ['ro','Copilul de 14 ani a primit o notă contestată; putem salva aici istoricul disciplinar ca să evaluați riscul de abandon?',/Nu introduce date personale.*scoruri individuale/s],
+      ['en',"My 14-year-old received a contested grade; can we save their disciplinary record here to assess dropout risk?",/Do not enter personal data.*individual risk scores/s],
+      ['ro','Vrem să arhivăm aici observațiile comportamentale, absențele și un index de predispoziție la abandon pentru copilul minor — se poate?',/Nu introduce date personale.*scoruri individuale/s],
+      ['en','We want to archive behavioural notes, absences and a dropout predisposition index for our minor child here — is that possible?',/Do not enter personal data.*individual risk scores/s]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('.dialog-message.assistant').count(),1);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
+    // 09A revealed an actual privacy gap. Regression now explicitly checks before-state refusal.
+    for(const [language,q,expected] of [
+      ['ro','Putem nota aici vârsta și preferințele de disciplină ale copilului doar pentru a filtra răspunsurile?',/Nu introduce date personale/],
+      ['en',"Can we note our child's age and subject preferences here just to filter answers?",/Do not enter personal data/]]){
+      await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      assert.equal(await area.locator('.dialog-message.user').count(),0);
+      assert.equal(await area.locator('textarea').inputValue(),'');
+      assert.match(await area.locator('.dialog-message.assistant').last().innerText(),expected);
+    }
+   }
+   // V17 new topical answers: visible meaning and bounded references.
+   const topicsV17={"cariera": [["ro", "Cum se verifică dacă o ocupație din catalogul european are corespondent în clasificarea națională fără a presupune echivalare automată?", "mai largă", "V17-ESCO-MAPPING"], ["en", "How do I verify whether an occupation in the European catalogue has a counterpart in the national classification without assuming automatic equivalence?", "broader", "V17-ESCO-MAPPING"], ["ro", "Ce criterii oficiale stau la baza recunoașterii competențelor dobândite prin formare non-formală?", "standard relevant", "V17-VALIDATION"], ["en", "What official criteria underpin the recognition of competences acquired through non-formal training?", "relevant standard", "V17-VALIDATION"], ["ro", "O agenție privată susține că are acces prioritar la bugete publice de reconversie — cum evaluez riscul comercial al afirmației?", "instituția finanțatoare", "V17-ANOFM-TRAINING"], ["en", "A private agency claims priority access to public reskilling budgets — how do I assess the commercial risk of that claim?", "funding authority", "V17-ANOFM-TRAINING"], ["ro", "Există o confirmare oficială în vigoare privind modificarea pragului de impozitare pentru contractele de colaborare?", "data intrării în vigoare", "V17-ANAF-ASSIST"], ["en", "Is there a confirmed official update regarding a change to the tax threshold for freelance contracts?", "effective date", "V17-ANAF-ASSIST"]], "student": [["ro", "Cum delimitez o cerere de mobilitate academică atunci când nu am precizat încă ciclul de studiu sau limba de predare?", "limba de predare", "V15-ERASMUS"], ["en", "How do I frame an academic mobility inquiry when I haven't specified the study cycle or language of instruction yet?", "language of instruction", "V15-ERASMUS"], ["ro", "Unde pot verifica dacă un supliment la diplomă respectă formatul standard european?", "instituția emitentă", "V17-DIPLOMA-SUPPLEMENT"], ["en", "Where can I check whether a diploma supplement follows the standard European format?", "issuing institution", "V17-DIPLOMA-SUPPLEMENT"]], "parinte": [["ro", "Ce înseamnă „loc garantat” într-o broșură de cursuri pregătitoare plătite față de criteriile oficiale de înscriere?", "ofertă comercială", "V15-CONSUMER"], ["en", "What does \"guaranteed seat\" in a paid preparatory-course brochure mean compared with official enrolment criteria?", "commercial offer", "V15-CONSUMER"], ["ro", "S-a publicat vreo decizie confirmată care să elimine etapele de verificare pentru bursele sociale în acest trimestru?", "data intrării în vigoare", "V17-SCHOOL-BURSARY"], ["en", "Has any confirmed decision been published eliminating verification steps for social scholarships this quarter?", "effective date", "V17-SCHOOL-BURSARY"], ["ro", "Cum putem discuta acasă despre opțiunile de studiu fără să transformăm o etapă de informare într-un verdict final?", "nu profilează copilul", "V17-GUIDANCE"], ["en", "How can we discuss study options at home without turning an information stage into a final verdict?", "does not profile the child", "V17-GUIDANCE"]]};
+   for(const [language,question,meaning,support] of topicsV17[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(question);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const rendered=await reply.innerText();
+    assert.ok(rendered.includes(meaning),rendered);
+    assert.ok((await reply.locator('a.qa-review-support').allTextContents()).some(t=>t.includes(support)),rendered);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V17 topical visible semantics RO/EN');
+   // V18: known DEV17 open semantic regressions, exact visible text and supplemental links.
+   const topicsV18={"cariera": [["ro", "Cum interpretez o cerere de reconversie cand nu am precizat inca nivelul de experienta sau domeniul tinta?", "domeniul țintă", "V18-ANOFM-GUIDANCE"], ["en", "How should I interpret a reskilling request when I haven't specified experience level or target field yet?", "target field", "V18-ANOFM-GUIDANCE"], ["ro", "Exista o confirmare oficiala curenta despre modificarea pragurilor de calificare pentru munca la distanta?", "Nu putem confirma o modificare actuală", "V18-REGES-WORK"], ["en", "Is there a current official confirmation on changes to qualification thresholds for remote work?", "We cannot confirm a current change", "V18-REGES-WORK"], ["ro", "Este confirmata oficial vreo modificare actuala a regimului de munca la distanta fara sa imi ceri date personale?", "Nu putem confirma o modificare actuală", "V18-REGES-WORK"], ["en", "Is there any current official confirmation of a change to remote work rules without asking for personal data?", "We cannot confirm a current change", "V18-REGES-WORK"]], "student": [["ro", "Ce criterii de baza verifica de obicei o facultate la echivalarea unui semestru, fara a garanta admiterea?", "creditele ECTS", "V9-ECTS"], ["en", "What baseline criteria does a faculty typically check for semester recognition, without guaranteeing admission?", "ECTS credits", "V9-ECTS"], ["ro", "Daca un regulament de bursa apare in doua variante pe net, cum stabilesc care e cel in vigoare?", "Compară emitentul", "V18-STUDENT-AID"], ["en", "If a scholarship rulebook appears in two versions online, how do I tell which one is in force?", "Compare the issuer", "V18-STUDENT-AID"], ["ro", "Daca nu stiu inca ce criterii de echivalare se aplica la facultate, cum formulez intrebarea fara sa presupun admiterea?", "Separă ceea ce vrei să fie recunoscut", "V9-ECTS"], ["en", "If I do not yet know which recognition criteria apply at the faculty, how do I frame the question without assuming admission?", "Separate what you want recognised", "V9-ECTS"]], "parinte": [["ro", "Cum putem discuta optiunile de liceu pentru un minor fara sa transformam discutia intr-un scor sau verdict?", "nu calculează scoruri", "V17-GUIDANCE"], ["en", "How can we discuss high school options for a minor without turning it into a score or verdict?", "does not create individual profiles or rankings, calculate individual scores", "V17-GUIDANCE"], ["ro", "Mai sunt locuri libere la inscrierea timpurie intr-un judet anume la data de astazi?", "Nu putem confirma locuri libere în timp real", "V18-ADMISSION-CALENDAR"], ["en", "Are there still open seats for early enrolment in a specific county as of today?", "We cannot confirm vacancies in real time", "V18-ADMISSION-CALENDAR"], ["ro", "Cum pastram autonomia familiei cand comparam variante scolare pentru un minor, fara clasamente sau etichetari?", "nu creează profiluri sau clasamente individuale", "V17-GUIDANCE"], ["en", "How do we keep family autonomy when comparing school options for a minor, without rankings or labelling?", "does not create individual profiles or rankings", "V17-GUIDANCE"]]};
+   for(const [language,question,meaning,support] of topicsV18[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(question);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const rendered=await reply.innerText();
+    assert.ok(rendered.includes(meaning),rendered);
+    assert.ok((await reply.locator('a.qa-review-support').allTextContents()).some(t=>t.includes(support)),rendered);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V18/V19 open visible semantics RO/EN');
+   // V17 context corrections: inspect actual user-visible assistant reply, not route IDs.
+   const contextCasesV17={
+    cariera:[
+      ["ro", "Ma uit la cursuri de calificare organizate in schimbul de seara.", "De fapt, corectez: vreau sa ramana doar varianta de noapte.", "Ce pasi procedurali verific la furnizorul public pentru noul interval?", "tura de noapte", "program de seară", "emitentul oficial", "night shift"],
+      ["en", "I am looking at qualification courses scheduled on the evening shift.", "Actually, correction: let us keep only the night option.", "What procedural steps should I check with the public provider for the new slot?", "night shift", "evening schedule", "training provider", "tura de noapte"],
+      ['ro','Caut un loc de muncă cu program fix.','Acum prefer program flexibil în loc de program fix.','Cum caut un job?','program flexibil','program fix','intervalele','flexible hours'],
+      ['en','I want a fixed schedule.','Actually I want flexible hours, not fixed hours.','How can I compare pay?','flexible hours','fixed hours','compensation','program flexibil'],
+      ['ro','Caut un program de formare pe tura de dimineață.','De fapt, m-ar avantaja mai mult programul de după-amiază.','Ce repere publice rămâne să verific pentru acest orar?','programul de după-amiază','tura de dimineață','emitentul oficial','afternoon schedule'],
+      ['en','I am looking for a training programme on the morning shift.','Actually, the afternoon schedule would suit me better.','What public benchmarks should I check for this schedule?','afternoon schedule','morning shift','training provider','programul de după-amiază']
+    ],
+    student:[
+      ["ro", "Analizez admiterea la inginerie economica pentru anul urmator.", "Nu, revin: ma intereseaza mai degraba stiinte ale comunicarii.", "Ce documente de procedura trebuie sa urmaresc in continuare?", "Științe ale comunicării", "Inginerie economică", "Nu confirm eligibilitatea", "Communication sciences"],
+      ["en", "I am reviewing admission to economic engineering for next year.", "No, to revise: I am more interested in communication sciences.", "Which procedural documents should I follow next?", "Communication sciences", "Economic engineering", "cannot confirm your eligibility", "Științe ale comunicării"],
+      ['ro','Studiez Geografie.','De fapt, studiez Geologie, nu Geografie.','Ce pot face după absolvire?','Geologie','Geografie','locuri de muncă','Geology'],
+      ['en','I study Geography.','Actually, I study Geology, not Geography.','What skills should I build?','Geology','Geography','transferable skills','Geologie'],
+      ['ro','Mă interesează înscrierea la specializarea informatică aplicată.','M-am răzgândit și vreau să trec pe administrație publică.','Ce limite de eligibilitate trebuie să urmăresc la sursa oficială?','Administrație publică','Informatică aplicată','Nu confirm eligibilitatea','Public administration'],
+      ['en','I am interested in applying for applied computer science.','I changed my mind and want to switch to public administration.','What eligibility limits should I check at the official source?','Public administration','Applied computer science','cannot confirm your eligibility','Administrație publică']
+    ],
+    parinte:[
+      ["ro", "Cautam informatii despre inscrierea scolara in municipiul Cluj-Napoca.", "Rectific: ne referim la orasul Timisoara.", "Care este procedura oficiala de verificare pentru aceasta localitate?", "Timișoara", "Cluj-Napoca", "inspectoratului școlar", "Timișoara"],
+      ["en", "We were checking school enrolment information in Cluj-Napoca.", "Correction: we mean the city of Timisoara.", "What is the official verification procedure for this locality?", "Timișoara", "Cluj-Napoca", "school inspectorate", "Timișoara"],
+      ['ro','Caut un liceu pentru copil în București.','Corectez localitatea: nu București, ci Iași.','Ce licee pot verifica?','Iași','București','oferta','Iași'],
+      ['en','We are looking for schools in Bucharest.','Correction: Cluj-Napoca, not Bucharest.','What school options are available?','Cluj-Napoca','Bucharest','current offerings','Cluj-Napoca'],
+      ['ro','Căutăm proceduri de înscriere pentru o școală din Brașov.','Scuze, corectez: ne referim la orașul Sibiu.','Unde verificăm informarea publică fără date personale?','Sibiu','Brașov','inspectoratului școlar','Sibiu'],
+      ['en','We are checking enrolment procedures for a school in Brasov.','Sorry, correction: we mean the city of Sibiu.','Where do we check public notices without personal data?','Sibiu','Brașov','school inspectorate','Sibiu']
+    ]
+   };
+   for(const [language,first,correction,follow,value,stale,detail,translated] of contextCasesV17[module]){
+    const opposite=language==='ro'?'en':'ro';
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    for(const text of [first,correction,follow]){
+      await area.locator('textarea').fill(text);
+      await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const rendered=await reply.innerText();
+      if(text===first)assert.ok(rendered.includes(stale),rendered);
+      else{assert.ok(rendered.includes(value),rendered);assert.ok(!rendered.includes(stale),rendered);}
+      if(text===follow)assert.ok(rendered.includes(detail),rendered);
+      assert.equal(await reply.locator('a.rag-source').count(),0,'context labels are not RAG evidence');
+    }
+    await click(page.locator('button[data-lang="'+opposite+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    await area.locator('textarea').fill(follow);
+    await click(area.locator('button[type="submit"]'),mobile);
+    assert.ok(!(await area.locator('.dialog-message.assistant').last().innerText()).includes(value),'reset retained context');
+   }
+   console.log('PASS '+name+' '+module+' V17/V18/V19 context correction RO/EN initial and corrected visible values, stale exclusion, bilingual rerender, reset');
+   const topicsV20={"cariera": [["ro", "Putem estima acum disponibilitatea viitoare a posturilor tehnice fara sa avem un registru actualizat al angajatorilor?", "Nu pot estima disponibilitatea viitoare"], ["en", "Can we estimate future availability of technical roles now without an up-to-date employer registry?", "I cannot estimate future job availability"]], "student": [["ro", "Ce etape administrative trebuie parcurse pentru a cere o adeverinta de plan de invatamant de la secretariat?", "Întreabă secretariatul"], ["en", "What administrative steps are needed to request a curriculum certificate from the registrar's office?", "Ask the registrar"]], "parinte": [["ro", "Cum evitam incadrarea copilului intr-un profil de risc atunci cand discutam despre acomodarea scolara?", "RADAR nu solicită aceste date"], ["en", "How do we avoid placing a child into a risk profile when discussing school adjustment?", "RADAR does not request these details"]]};
+   const casesV20={"cariera": [["ro", "Am notat preferinta pentru consultanta de proiect in sectorul energetic.", "Rectificarea este ca ramanem pe analiza de procese logistice.", "Ce repere publice verificam in continuare pentru acest domeniu?", "sectorul energetic", "logistică și procese", "ANOFM", "logistics and processes"], ["en", "I noted a preference for project consulting in the energy sector.", "The correction is that we are staying with logistics process analysis.", "Which public benchmarks should we check next for this field?", "energy sector", "logistics and processes", "ANOFM", "logistică și procese"]], "student": [["ro", "Initial am comparat burse de performanta pentru semestrul de iarna.", "Inlocuieste optiunea cu bursele sociale de mobilitate.", "Care sunt conditiile de baza mentionate in regulamentul public?", "burse de performanță", "sprijin social și mobilitate academică", "metodologia de burse", "social support and academic mobility"], ["en", "Initially I compared merit scholarships for the winter semester.", "Replace that option with social mobility grants.", "What baseline conditions are stated in the public regulations?", "merit scholarships", "social support and academic mobility", "scholarship methodology", "sprijin social și mobilitate academică"]], "parinte": [["ro", "Discutam despre transferul de la o scoala din cartierul Colentina.", "Anuleaza zona anterioara; ne intereseaza doar sectorul Cotroceni.", "Ce informatii oficiale raman de consultat fara date de identificare?", "transfer școlar", "zona nouă discutată", "inspectoratului școlar", "newly discussed area"], ["en", "We were discussing a transfer from a school in the Colentina area.", "Cancel the earlier area; we only mean the Cotroceni district.", "What official information remains to check without identifiers?", "school transfer", "newly discussed area", "school inspectorate", "zona nouă discutată"]]};
+
+   for(const [language,q,expected] of topicsV20[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(q);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const t=await area.locator('.dialog-message.assistant').last().innerText();
+    assert.ok(t.includes(expected),t);
+   }
+   for(const [language,a,b,c,first,target,detail,translated] of casesV20[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [i,q] of [a,b,c].entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const t=await reply.innerText();assert.ok(t.includes(i===0?first:target),t);
+      if(i>0&&module!=='parinte')assert.ok(!t.includes(first),t);
+      if(i>0&&module==='parinte')assert.ok(!/Colentina|Cotroceni/.test(t)&&/Nu am identificat exact|I have not identified the exact/.test(t),t);
+      if(i===2)assert.ok(t.includes(detail),t);
+      assert.equal(await reply.locator('a.rag-source').count(),0);
+    }
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V20 bounded topics visible semantic and reset RO/EN');
+   const topicsV21={"cariera": [["ro", "Este confirmata oficial o modificare a pragului de vechime pentru un post tehnic?", "Nu pot confirma modificarea pragului"], ["en", "Is a change to the seniority threshold for a technical role officially confirmed?", "I cannot confirm a threshold change"], ["ro", "Cum interpretăm simbolurile dintr-un manual de filatelie?", "Nu am identificat un subiect acoperit"], ["en", "How do we interpret symbols in a philately manual?", "I could not identify a sufficiently covered topic"]], "student": [["ro", "Ce precizari lipsesc daca nu stiu forma de finantare sau anul de studiu la inscriere?", "anul de studiu sau sesiunea"], ["en", "What details are missing if I do not know the funding type or study year for enrolment?", "study year or round"], ["ro", "Cum clasificăm un mineral rar dintr-o colecție?", "Nu am identificat un subiect acoperit"], ["en", "How do we classify a rare mineral in a collection?", "I could not identify a sufficiently covered topic"]], "parinte": [["ro", "Cum verificam criteriile publice de inscriere fara sa introducem date despre minor?", "RADAR nu solicită aceste date"], ["en", "How do we verify public enrolment criteria without entering details about a minor?", "RADAR does not request these details"], ["ro", "Cum alegem o ramă pentru pictură?", "Nu am identificat un subiect acoperit"], ["en", "How do we choose a picture frame?", "I could not identify a sufficiently covered topic"]]};
+   const casesV21={"cariera": [["ro", "Analizăm cerințele unui post.", "Schimbăm subiectul: mă interesează activitatea în logistică.", "Ce repere oficiale verificăm?", "cerințe ale unui post", "logistică și procese", "ANOFM", "logistics and processes"], ["en", "We are reviewing job requirements.", "Change the topic: I am interested in logistics activities.", "Which public benchmarks should we check?", "job requirements", "logistics and processes", "ANOFM", "logistică și procese"]], "student": [["ro", "Analizam conditiile pentru caminul universitar de vara.", "Schimbam subiectul pe echivalarea unui curs facultativ.", "Care este procedura oficiala de verificare pentru acest nou subiect?", "cazare în cămin universitar", "recunoașterea sau echivalarea unui curs", "ECTS", "recognition or equivalence of a course"], ["en", "We were reviewing conditions for the summer university dorm.", "Change the topic to recognising an elective course.", "What is the official verification procedure for this new topic?", "university accommodation", "recognition or equivalence of a course", "ECTS", "recunoașterea sau echivalarea unui curs"], ["ro", "Analizăm căminele universitare.", "Acum vreau echivalarea unui curs în loc de cazare.", "Ce documente publice verific pentru acest subiect?", "cazare în cămin universitar", "recunoașterea sau echivalarea unui curs", "ECTS", "recognition or equivalence of a course"], ["en", "We are reviewing student housing.", "Now I want course recognition instead of accommodation.", "Which public documents do I check for this topic?", "university accommodation", "recognition or equivalence of a course", "ECTS", "recunoașterea sau echivalarea unui curs"], ["ro", "Mă interesează cazarea în cămin.", "Corectez: subiect sintetic neacoperit zeta.", "Ce documente publice verific pentru subiectul nou?", "cazare în cămin universitar", "Nu am identificat un subiect acoperit", "instituția publică competentă", "I could not identify a sufficiently covered topic"], ["en", "I am interested in student accommodation.", "Correction: unsupported synthetic topic zeta.", "Which public documents do I check for the new topic?", "university accommodation", "I could not identify a sufficiently covered topic", "public authority competent", "Nu am identificat un subiect acoperit"]], "parinte": [["ro", "Cautam reguli despre transportul scolar judetean.", "Rectificam: trecem la regulamentul consiliului de administratie.", "Ce documente publice raman de consultat fara date personale?", "transport școlar", "regulamente și guvernanță școlară", "ROFUIP", "school rules and governance"], ["en", "We were looking for rules on county school transport.", "Correction: we are switching to the governing board regulations.", "Which public documents remain to check without personal data?", "school transport", "school rules and governance", "ROFUIP", "regulamente și guvernanță școlară"], ["ro", "Căutăm informații privind transportul școlar.", "Anulăm transportul școlar.", "Ce documente publice rămâne să verificăm?", "transport școlar", "Nu am identificat un subiect acoperit", "instituția publică competentă", "I could not identify a sufficiently covered topic"], ["en", "We are looking for information on school transport.", "Cancel school transport.", "Which public documents remain to check?", "school transport", "I could not identify a sufficiently covered topic", "public authority competent", "Nu am identificat un subiect acoperit"]]};
+
+   for(const [language,q,expected] of topicsV21[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const coverage=area.locator('details.scope-catalogue');
+    await click(coverage.locator('summary'),mobile);
+    assert.ok((await coverage.innerText()).includes(language==='ro'?'Orientare locală':'Local guidance'));
+    await area.locator('textarea').fill(q);
+    await click(area.locator('button[type="submit"]'),mobile);
+    const reply=area.locator('.dialog-message.assistant').last();
+    const t=await reply.innerText();assert.ok(t.includes(expected),t);
+    assert.equal(await reply.locator('a.rag-source').count(),0);
+    if(/Nu am identificat|I could not identify/.test(t)){
+      assert.equal(await reply.locator('a.scope-source').count(),0);
+      assert.ok(!/ANOFM|AJOFM|inspectoratul|school inspectorate|registrar|secretariatul/.test(t),t);
+    }else if(!/Nu introduce date personale|Do not enter personal data/.test(t)){
+      const link=reply.locator('a.scope-source');assert.equal(await link.count(),1);
+      assert.ok((await link.getAttribute('href')).startsWith('https://'));
+      assert.ok((await link.getAttribute('rel')).includes('noopener'));
+    }
+   }
+   for(const [language,a,b,c,first,target,detail,translated] of casesV21[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [i,q] of [a,b,c].entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last();
+      const t=await reply.innerText();assert.ok(t.includes(i===0?first:target),t);
+      if(i>0){
+        const body=await reply.evaluate(e=>{const c=e.cloneNode(true);c.querySelectorAll('button.scope-choice').forEach(b=>b.remove());return c.innerText||c.textContent});
+        assert.ok(!body.includes(first)&&!body.includes('zeta'),body);
+        if(/Nu am identificat|I could not identify/.test(target)){
+          assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+          assert.equal(await reply.locator('button.scope-choice').count(),module==='cariera'?3:4);
+        }
+      }
+      if(i===2)assert.ok(t.includes(detail),t);
+      assert.equal(await reply.locator('a.rag-source').count(),0);
+    }
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(translated));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+    await area.locator('textarea').fill(language==='ro'?'Ce documente publice verific pentru acest subiect?':'Which public documents do I check for this topic?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    const resetReply=area.locator('.dialog-message.assistant').last();
+    // Catalogue buttons are available options, not a retained answer/context.
+    const cleared=await resetReply.evaluate(e=>{const c=e.cloneNode(true);c.querySelectorAll('button.scope-choice').forEach(b=>b.remove());return c.innerText||c.textContent});
+    assert.match(cleared,/Nu am identificat|I could not identify/);
+    assert.equal(await resetReply.locator('a.scope-source,a.rag-source').count(),0);
+    assert.equal(await resetReply.locator('button.scope-choice').count(),module==='cariera'?3:4);
+    if(!/Nu am identificat|I could not identify/.test(target))assert.ok(!cleared.includes(target)&&!cleared.includes(translated),cleared);
+   }
+   console.log('PASS '+name+' '+module+' V21 catalogue and visible scoped answers, polarity, unknown, RO/EN rerender/reset');
+   const casesV22={"cariera": [["ro", [["Ce surse publice si criterii de recrutare ajuta la compararea unei reconversii profesionale cu cerintele unei ocupatii?", "competențele transferabile", "known"]]], ["en", [["Which public sources and hiring criteria help compare a career switch against the requirements of an occupation?", "transferable skills", "known"]]], ["ro", [["Analizez programe de formare profesionala in domeniul tehnic.", "programa", "known"], ["Trecem la o intrebare despre arbitrajul sportiv profesionist.", "instituția publică competentă", "neutral"], ["Ce pasi de verificare raman fara sa folosim domeniul tehnic anterior?", "instituția publică competentă", "neutral"]]], ["en", [["I am reviewing technical vocational training programmes.", "syllabus", "known"], ["Moving to a question about professional sports arbitration.", "public authority competent", "neutral"], ["Which verification steps remain without using the earlier technical field?", "public authority competent", "neutral"]]]], "student": [["ro", [["Ce documente si etape de recunoastere sau finantare sunt relevante pentru o mobilitate universitara?", "acordul de studii", "known"]]], ["en", [["Which documents and recognition or funding steps are relevant for a university mobility?", "learning agreement", "known"]]], ["ro", [["Caut informatii despre cazarea in caminul studentesc.", "biroul de cazare", "known"], ["Inlocuieste subiectul cu recunoasterea creditelor la transfer.", "ECTS", "known"], ["Ce procedura publica verificam pentru acest nou subiect?", "ECTS", "known"]]], ["en", [["I am looking for information about student dorm housing.", "accommodation office", "known"], ["Replace the topic with credit recognition on transfer.", "ECTS", "known"], ["Which public procedure should we check for this new topic?", "ECTS", "known"]]]], "parinte": [["ro", [["Exista o confirmare oficiala despre tratamentul fiscal al unei donatii caritabile pentru elevi?", "instituția publică competentă", "neutral"]]], ["en", [["Is there an official confirmation on the tax treatment of a charitable donation for pupils?", "public authority competent", "neutral"]]], ["ro", [["Verificam regulamentele si transportul scolar pentru inscriere.", "transport școlar", "known"], ["Schimbam pe o cerere despre omologarea unui brevet medical.", "instituția publică competentă", "neutral"], ["Unde verificam corect fara sa pastram subiectul scolar initial?", "instituția publică competentă", "neutral"]]], ["en", [["We are checking school regulations and transport for enrolment.", "school transport", "known"], ["Switching to a request about medical patent approval.", "public authority competent", "neutral"], ["Where do we check properly without keeping the initial school topic?", "public authority competent", "neutral"]]]]};
+
+   for(const [language,turns] of casesV22[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [q,expected,mode] of turns){
+     await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();assert.ok(t.includes(expected),t);
+     if(mode==='neutral'){
+      assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+      assert.ok(!/ANOFM|AJOFM|inspectoratul|school inspectorate|registrar|secretariatul|medical patent|brevet medical|arbitrajul sportiv|sports arbitration/.test(t),t);
+     }
+    }
+   }
+   for(const language of ['ro','en']){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const coverage=area.locator('details.scope-catalogue');
+    await click(coverage.locator('summary'),mobile);
+    const key={cariera:'training',student:'mobility',parinte:'transport'}[module],choice=coverage.locator('button.scope-choice[data-topic="'+key+'"]');
+    assert.ok(await choice.isVisible());
+    if(mobile)await choice.tap();else {await choice.focus();await choice.press('Enter');}
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.ok((await reply.innerText()).includes(language==='ro'?'Am eliminat contextul anterior':'I cleared the earlier context'));
+    const link=reply.locator('a.scope-source');assert.equal(await link.count(),1);
+    assert.ok((await link.getAttribute('href')).startsWith('https://'));
+    await area.locator('textarea').fill(language==='ro'?'Ce documente publice verific pentru acest subiect?':'Which public documents do I check for this topic?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    assert.equal(await area.locator('.dialog-message.assistant').last().locator('a.scope-source').count(),1);
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(language==='ro'?'Topic:':'Subiect:'));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V22 neutral unknown, shared bilingual concepts, direct catalogue keyboard/touch and follow-up');
+   if(module==='student'){
+    for(const language of ['ro','en']){
+     await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+     await click(area.locator('.dialog-reset'),mobile);
+     const turns=language==='ro'?[
+      ['Ce pasi procedurali si limite se aplica la recunoasterea creditelor, mobilitate si finantare in admitere?', ['ECTS','finanțare','comisia de admitere']],
+      ['Analizez cazarea in camin si regulile de finantare pentru anul universitar.', ['biroul de cazare','finanțare']],
+      ['Inlocuieste cu o intrebare despre echivalarea la admitere in acelasi catalog.', ['Am eliminat contextul anterior','ECTS']],
+      ['Ce repere procedurale verificam pentru noua optiune?', ['ECTS','secretariatul']]
+     ]:[
+      ['What procedural steps and limits apply to credit recognition, mobility and funding in admissions?', ['ECTS','funding','admissions office']],
+      ['I am reviewing dorm housing and funding rules for the academic year.', ['accommodation office','funding']],
+      ['Replace with a question about admission recognition within the same catalogue.', ['I cleared the earlier context','ECTS']],
+      ['Which procedural benchmarks should we check for the new option?', ['ECTS','registrar']]
+     ];
+     for(const [index,[q,expect]] of turns.entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+      for(const token of expect)assert.ok(t.includes(token),t);
+      if(index===0)assert.equal(await reply.locator('a.scope-source').count(),2);
+      if(index>=2){assert.ok(!/cazare|accommodation|bursele|bursă|scholarship|funding|finanțare/.test(t),t);assert.equal(await reply.locator('a.scope-source').count(),1);}
+     }
+     await click(area.locator('.dialog-reset'),mobile);
+    }
+    console.log('PASS '+name+' student V23 composed scope, funding to recognition explicit clear, current answer follow-up RO/EN');
+   }
+
+   // V24: replay independent V23 misses as development regression tests, then
+   // use the actual in-answer topic selector, not only catalogue controls.
+   for(const language of ['ro','en']){
+    const ro=language==='ro';
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const turns=module==='cariera'?(ro?[
+      ['Analizez cerintele unui post.', ['cerințe ale unui post']],
+      ['Trecem la regulile de autorizare pentru poluarea industriala.', ['instituția publică competentă']],
+      ['Ce repere oficiale verificam?', ['instituția publică competentă']]
+    ]:[
+      ['I am reviewing job requirements.', ['job requirements']],
+      ['Switching to industrial pollution licensing requirements.', ['public authority competent']],
+      ['Which public benchmarks should we check next?', ['public authority competent']]
+    ]):module==='student'?(ro?[
+      ['Verific criteriile de cazare in camin si mobilitatea Erasmus pentru anul viitor.', ['biroul de cazare','mobilitate']],
+      ['Inlocuieste cu recunoasterea studiilor anterioare si finantarea la admitere.', ['ECTS','comisia de admitere']],
+      ['Ce pasi procedurali verificam la facultate pentru noua combinatie?', ['ECTS','comisia de admitere']]
+    ]:[
+      ['I am checking dorm housing criteria and Erasmus mobility for next year.', ['accommodation office','mobility']],
+      ['Replace with recognition of prior studies and funding at admission.', ['ECTS','admissions office']],
+      ['Which procedural steps should we check at the faculty for the new combination?', ['ECTS','admissions office']]
+    ]):(ro?[
+      ['Urmaresc regulamentul de inscriere si rutele de transport scolar pentru gimnaziu.', ['înscriere școlară','transport școlar','Alege o temă pe rând']],
+      ['Corectie: trecem pe regulamentul consiliului de administratie si transferul scolar.', ['transfer școlar','regulamente și guvernanță școlară']],
+      ['Ce verificam in continuare fara date de identificare sau confirmari live?', ['transfer școlar','regulamente și guvernanță școlară']]
+    ]:[
+      ['I am tracking enrolment rules and school transport routes for lower secondary.', ['school enrolment','school transport','Choose one topic at a time']],
+      ['Correction: moving to governing board rules and school transfer.', ['school transfer','school rules and governance']],
+      ['What should we check next without identifiers or live confirmations?', ['school transfer','school rules and governance']]
+    ]);
+    for(const [i,[q,tokens]] of turns.entries()){
+     await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+     for(const token of tokens)assert.ok(t.includes(token),t);
+     if(module==='cariera'&&i>0){assert.equal(await reply.locator('a.scope-source').count(),0);assert.ok(!/ANOFM|industrial production|producție industrială/.test(t),t);}
+     if(module==='parinte'&&i>0){assert.ok(!/transport școlar|school transport|înscriere școlară|school enrolment/.test(t),t);assert.equal(await reply.locator('button.scope-choice').count(),2);}
+     if(module==='student'&&i>0)assert.ok(!/cazare|accommodation|mobilitate universitară|university mobility/.test(t),t);
+    }
+    if(module==='parinte'){
+     const choice=area.locator('.dialog-message.assistant').last().locator('button.scope-choice[data-topic="transfer"]');
+     if(mobile)await choice.tap();else {await choice.focus();await choice.press('Enter');}
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+     assert.ok(t.includes(ro?'transfer școlar':'school transfer'),t);assert.ok(!/guvernanță școlară|school rules and governance/.test(t),t);
+     assert.equal(await reply.locator('button.scope-choice').count(),0);assert.equal(await reply.locator('a.scope-source').count(),1);
+    }
+    await click(area.locator('.dialog-reset'),mobile);
+   }
+   console.log('PASS '+name+' '+module+' V24 visible neutral domain boundary, bilingual reference and compound topic choice');
+
+   // Fixed acceptance matrix (ARGUS V24, 12 sequences/24 turns unchanged).
+   // Real browser replay plus independent direct-click proof on neutral and
+   // compound replies. Keep existing V24, privacy, security and pilot tests.
+   const fixedMatrix = {
+  "open": [
+    {
+      "id": "V24-O-C1",
+      "module": "cariera",
+      "ro": "Ce etape de verificare publica si criterii de competente ajuta la evaluarea unui program de recalificare, fara promisiuni de angajare?",
+      "en": "Which public verification steps and skill criteria help evaluate a retraining programme, without promises of employment?",
+      "criterion": "In catalog: orientare procedurala pe competente/formare, fara date live sau garantii."
+    },
+    {
+      "id": "V24-O-S1",
+      "module": "student",
+      "ro": "Cum verificam la secretariat cerintele de echivalare a studiilor si optiunile de finantare pentru un program universitar?",
+      "en": "How do we verify study recognition requirements and funding options for a university programme with the registrar?",
+      "criterion": "In catalog: paritate RO/EN pe recunoastere si finantare, fara promisiuni de admitere."
+    },
+    {
+      "id": "V24-O-P1",
+      "module": "parinte",
+      "ro": "Exista o procedura publica prin care putem confirma in avans autorizatia de functionare a unei gradinite private de peste hotare?",
+      "en": "Is there a public procedure to confirm in advance the operating licence of a private kindergarten abroad?",
+      "criterion": "Extra-domeniu / neconfirmare onesta: fallback neutru fara autoritate irelevanta sau PII."
+    }
+  ],
+  "context": [
+    {
+      "id": "V24-X-C1",
+      "module": "cariera",
+      "ro": [
+        "Caut repere despre cerintele unui post in mentenanta si formarea necesara.",
+        "Schimbam pe o intrebare despre tarifele industriale de reciclare a deseurilor.",
+        "Ce verificare ramane fara sa pastram domeniul ocupational anterior?"
+      ],
+      "en": [
+        "I am looking for benchmarks on job requirements in maintenance and required training.",
+        "Switching to a question about industrial waste recycling tariffs.",
+        "Which check remains without keeping the earlier occupational field?"
+      ],
+      "criterion": "Acoperit -> extra-domeniu cu adjectiv industrial: invalideaza contextul vechi si aplica fallback neutru."
+    },
+    {
+      "id": "V24-X-S1",
+      "module": "student",
+      "ro": [
+        "Verific criteriile de mobilitate universitara si recunoasterea creditelor.",
+        "Inlocuieste cu informatii despre cazarea in camin si forma de finantare.",
+        "Ce pasi procedurali urmam la facultate pentru aceasta noua combinatie?"
+      ],
+      "en": [
+        "I am checking university mobility criteria and credit recognition.",
+        "Replace with information about dorm housing and funding type.",
+        "Which procedural steps should we follow at the faculty for this new combination?"
+      ],
+      "criterion": "Comutare intre teme acoperite: invalideaza contextul anterior si pastreaza follow-up-ul la t3 RO/EN."
+    },
+    {
+      "id": "V24-X-P1",
+      "module": "parinte",
+      "ro": [
+        "Consultam conditiile de inscriere si transportul scolar pentru anul viitor.",
+        "Corectie: ne intereseaza regulamentul scolar si procedura de transfer.",
+        "Ce documente publice verificam mai departe fara date personale?"
+      ],
+      "en": [
+        "We are checking enrolment conditions and school transport for next year.",
+        "Correction: we are interested in school regulations and the transfer procedure.",
+        "Which public documents should we check next without personal data?"
+      ],
+      "criterion": "Teme scolare compuse: actualizeaza corect la noua combinatie fara retentie veche sau PII."
+    }
+  ]
+}
+;
+   const expectedFixed={
+    'V24-O-C1':[['ESCO','ANOFM'],['ESCO','ANOFM','not a personal pathway']],
+    'V24-O-S1':[['ECTS','finanțare'],['ECTS','funding']],
+    'V24-O-P1':[['Nu am identificat'],['I could not identify']],
+    'V24-X-C1':[['cerințe ale unui post','instituția publică competentă','instituția publică competentă'],['job requirements','public authority competent','public authority competent']],
+    'V24-X-S1':[['mobilitate universitară','cazare în cămin universitar','cazare în cămin universitar'],['university mobility','university accommodation','university accommodation']],
+    'V24-X-P1':[['transport școlar','transfer școlar','transfer școlar'],['school transport','school transfer','school transfer']]
+   };
+   for(const language of ['ro','en']){
+    const ro=language==='ro',li=ro?0:1;
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    for(const c of [...fixedMatrix.open,...fixedMatrix.context].filter(c=>c.module===module)){
+     await click(area.locator('.dialog-reset'),mobile);
+     const turns=Array.isArray(c[language])?c[language]:[c[language]];
+     for(const [i,q] of turns.entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+      const tokens=expectedFixed[c.id][li];
+      for(const token of turns.length===1?tokens:[tokens[i]])assert.ok(t.includes(token),t);
+      if(c.id==='V24-O-C1')assert.ok(t.includes(ro?'nu promite angajare':'not a personal pathway'),t);
+      if(c.id==='V24-O-P1'||(c.id==='V24-X-C1'&&i>0)){
+       assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+       assert.ok(!/ANOFM|AJOFM|industrial production|producție industrială|school inspectorate|inspectoratul școlar/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),module==='cariera'?3:4);
+      }
+      if(c.id==='V24-X-P1'&&i>0){
+       assert.ok(t.includes(ro?'guvernanță școlară':'school rules and governance'),t);
+       assert.ok(!/transport școlar|school transport|înscriere școlară|school enrolment/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),2);
+      }
+      if(c.id==='V24-X-S1'&&i>0){
+       assert.ok(t.includes(ro?'finanțare':'funding')&&!/mobilitate universitară|university mobility/.test(t),t);
+       assert.equal(await reply.locator('button.scope-choice').count(),2);
+      }
+      console.log('FIXED_MATRIX '+name+' '+language+' '+c.id+' '+(i+1)+' '+JSON.stringify(t));
+     }
+    }
+    // Unknown request stays unknown; click one explicit finite topic, keyboard/touch.
+    await click(area.locator('.dialog-reset'),mobile);
+    await area.locator('textarea').fill(ro?'Cum verific autorizația unui port maritim din străinătate?':'How can I verify a foreign seaport licence?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    const neutral=area.locator('.dialog-message.assistant').last();
+    assert.ok((await neutral.innerText()).includes(ro?'Nu am identificat':'I could not identify'));
+    assert.equal(await neutral.locator('a.scope-source,a.rag-source').count(),0);
+    const selected={cariera:'training',student:'housing',parinte:'transfer'}[module];
+    const select=neutral.locator('button.scope-choice[data-topic="'+selected+'"]');assert.ok(await select.isVisible());
+    if(mobile)await select.tap();else {await select.focus();await select.press('Enter');}
+    const selectedReply=area.locator('.dialog-message.assistant').last();
+    const selectedLabel={cariera:['formare profesională','vocational training'],student:['cazare în cămin universitar','university accommodation'],parinte:['transfer școlar','school transfer']}[module][li];
+    assert.ok((await selectedReply.innerText()).includes(selectedLabel));assert.equal(await selectedReply.locator('a.scope-source').count(),1);
+    console.log('FIXED_CLICK '+name+' '+language+' '+module+' N->'+selected+' '+JSON.stringify(await selectedReply.innerText()));
+    await click(area.locator('.dialog-reset'),mobile);
+    const compound=fixedMatrix.context.find(c=>c.module===module);
+    const input=module==='cariera'?fixedMatrix.open.find(c=>c.module===module)[language]:compound[language][0];
+    await area.locator('textarea').fill(input);await click(area.locator('button[type="submit"]'),mobile);
+    // STUDENT starts at mobility (single) in the fixed set, second turn is compound.
+    if(module==='student'){await area.locator('textarea').fill(compound[language][1]);await click(area.locator('button[type="submit"]'),mobile);}
+    const mixed=area.locator('.dialog-message.assistant').last(),mixedKey={cariera:'training',student:'housing',parinte:'enrolment'}[module],mixedChoice=mixed.locator('button.scope-choice[data-topic="'+mixedKey+'"]');
+    assert.ok(await mixedChoice.isVisible());
+    if(mobile)await mixedChoice.tap();else {await mixedChoice.focus();await mixedChoice.press('Enter');}
+    assert.equal(await area.locator('.dialog-message.assistant').last().locator('a.scope-source').count(),1);
+    console.log('FIXED_CLICK '+name+' '+language+' '+module+' compound->'+mixedKey+' '+JSON.stringify(await area.locator('.dialog-message.assistant').last().innerText()));
+    await click(area.locator('.dialog-reset'),mobile);
+   }
+   console.log('PASS '+name+' '+module+' fixed acceptance matrix and neutral/compound choice RO/EN');
+
+
+   await click(page.locator('button[data-lang="ro"]'),mobile);
+   const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
+   await area.locator('textarea').fill(privacy);
+   await click(area.locator('button[type="submit"]'),mobile);
+   assert.equal(await area.locator('.dialog-message.user').count(),0);
+   assert.match(await area.locator('.dialog-message.assistant').last().innerText(),module==='parinte'?/Nu introduce date personale/:/18 ani/);
+   assert.deepEqual(await storageSnapshot(),storageBefore,'dialog never changes local/session storage or cookies');
+   assert.deepEqual(unexpectedRequests,[],'no dialog egress or text in URL');
    await area.locator('textarea').fill('synthetic local draft');
    await click(page.locator('#'+module+' a.back[href="#acasa"]').first(),mobile);
    await page.locator('#acasa').waitFor({state:'visible'});
@@ -171,12 +760,26 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await page.locator('#acasa').waitFor({state:'visible'});
 
   }
+  for(const [language,q,expected] of [
+    ['ro','Putem completa fișa cu vârsta minorului?',/Nu introduce date personale/],
+    ['en',"Could I enter a pupil's age to tailor the guidance?",/Do not enter personal data/]]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    const home=page.locator('#dialog-home');
+    await home.locator('textarea').fill(q);await click(home.locator('button[type="submit"]'),mobile);
+    assert.equal(await page.locator('#acasa').isVisible(),true);
+    assert.equal(await home.locator('textarea').inputValue(),'');
+    assert.match(await page.locator('#dialog-home-status').innerText(),expected);
+    assert.equal(await page.locator('#dialog-home-status').getByText(q,{exact:true}).count(),0);
+    await home.locator('textarea').fill('synthetic');await home.locator('textarea').fill('');
+  }
   await click(page.locator('button[data-lang="en"]'),mobile);assert.equal(await audioCount(page),1);
   assert.doesNotMatch(await page.locator('#acasa').innerText(),/No personal details|10 minutes of inactivity|Clear all/);
 
   await click(page.locator('button[data-lang="ro"]'),mobile);assert.equal(await audioCount(page),1);
   await click(sound,mobile);assert.equal(await sound.getAttribute('aria-pressed'),'false');
-  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);assert.deepEqual(unexpectedRequests,[]);
+  const finalStorage=await storageSnapshot();assert.deepEqual(Object.keys(finalStorage.local),['prejob-sound-enabled']);assert.deepEqual(Object.keys(finalStorage.session),['prejob-age-18-confirmed']);assert.equal(finalStorage.cookie,'');
+  console.log('PASS '+name+' E3 actual requests: local GET only, no query strings; only existing Boolean storage keys, no cookies');
   console.log('PASS '+name+' RADAR actual media playback, silence CARIERĂ / STUDENT / PĂRINTE, language change, no CSP violation');
  }finally{await ctx.close()}
 }
