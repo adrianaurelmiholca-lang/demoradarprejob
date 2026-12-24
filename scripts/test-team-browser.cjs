@@ -277,10 +277,12 @@ async function testEditorialE2(browser,{name,mobile,viewport},url,kind){
     if(mobile)await click(l,true);else{await l.focus();await page.keyboard.press('Enter')}
     await page.waitForURL('**/#'+id,{timeout:5000});
     const sec=page.locator('#'+id);await sec.waitFor({state:'visible'});
-    if(id==='surse'&&!acp){
+    if(!acp){
      for(const detail of await sec.locator('details').all()){
       if(!await detail.evaluate(e=>e.open)){const summary=detail.locator('summary');assert.ok((await summary.innerText()).trim());if(mobile)await click(summary,true);else{await summary.focus();await page.keyboard.press('Enter')}}
      }
+    }
+    if(id==='surse'&&!acp){
      assert.equal(await sec.locator('.exref').count(),14);for(const card of await sec.locator('.exref').all())assert.match(await card.innerText(),/19\.12\.2026/);
     }
     for(const [key,pair] of Object.entries(pairs)){
