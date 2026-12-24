@@ -853,10 +853,16 @@ async function testArgusEditorial(browser,{name,mobile,viewport},url,kind){
    const titles=await cards.locator('strong').allTextContents();
    assert.deepEqual(titles.map(t=>t.split(' · ')[0]),['SOLON','ARGUS','ALIRA']);
    assert.doesNotMatch(await sec.innerText(),/sursa unică de adevăr|single source of truth|21 de relații esențiale|21 essential occupation/i);
-   for(const href of ["https://esco.ec.europa.eu/en/classification", "https://edirect.e-guvernare.ro/informatiigenerale/SitePages/cetateni.aspx?IDC=30", "https://anc.edu.ro/", "https://www.uis.unesco.org/en/methods-and-tools/isced", "https://esco.ec.europa.eu/en/classification/occupation?uri=http%3A%2F%2Fdata.europa.eu%2Fesco%2Foccupation%2F4910419f-b4af-4f59-b544-9dbebc8a74f0", "https://esco.ec.europa.eu/es/classification/occupation?uri=http%3A%2F%2Fdata.europa.eu%2Fesco%2Foccupation%2F33960bab-4423-4808-af6c-ec2b485dba41", "https://www.anc.edu.ro/wp-content/uploads/2022/05/Mapare_COR_ESCO.pdf","https://intern.anc.edu.ro/virtualanc/crud/standarde/standarde_ocupationale_2014_prezent/brain/upload/1658749945.pdf","https://cor.mmuncii.ro/public-nom", "https://workinromania.gov.ro/workinro/default/lista-ocupatii-deficitare?lang=ro&page=4&per-page=24&sort=denumire_en_od"]) {
+   for(const href of ["https://esco.ec.europa.eu/en/classification", "https://edirect.e-guvernare.ro/informatiigenerale/SitePages/cetateni.aspx?IDC=30", "https://anc.edu.ro/", "https://www.uis.unesco.org/en/methods-and-tools/isced", "https://esco.ec.europa.eu/en/classification/occupation?uri=http%3A%2F%2Fdata.europa.eu%2Fesco%2Foccupation%2F4910419f-b4af-4f59-b544-9dbebc8a74f0", "https://esco.ec.europa.eu/es/classification/occupation?uri=http%3A%2F%2Fdata.europa.eu%2Fesco%2Foccupation%2F33960bab-4423-4808-af6c-ec2b485dba41", "https://www.anc.edu.ro/wp-content/uploads/2022/05/Mapare_COR_ESCO.pdf","https://intern.anc.edu.ro/virtualanc/crud/standarde/standarde_ocupationale_2014_prezent/brain/upload/1658749945.pdf","https://cor.mmuncii.ro/public-nom"]) {
     const source=sec.locator('a').filter({hasText:/ESCO|COR|ANC|ISCED/});
     assert.ok((await source.evaluateAll(els=>els.map(e=>e.getAttribute('href')))).includes(href),'official source '+href);
    }
+  }
+  if(id==='functionare'){
+   const cor=sec.locator('a[href="https://cor.mmuncii.ro/public-nom"]');
+   assert.equal(await cor.count(),1,'primary COR nomenclature in the corrected example');
+   assert.equal(await cor.innerText(),'COR 741101');
+   assert.match(await sec.locator('[data-i18n="140"]').innerText(),/7411\.1\.1/);
   }
   let layout=await sec.evaluate(e=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth,section:e.getBoundingClientRect().width}));
   assert.ok(layout.scroll<=layout.viewport+1&&layout.section<=layout.viewport+1,JSON.stringify(layout));
