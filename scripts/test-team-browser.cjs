@@ -446,7 +446,10 @@ async function testRadar(browser,{name,mobile,viewport},url){
     const reply=area.locator('.dialog-message.assistant').last();
     const t=await reply.innerText();assert.ok(t.includes(expected),t);
     assert.equal(await reply.locator('a.rag-source').count(),0);
-    if(!/Nu colectăm|We do not collect/.test(t)){
+    if(/Nu am identificat|I could not identify/.test(t)){
+      assert.equal(await reply.locator('a.scope-source').count(),0);
+      assert.ok(!/ANOFM|AJOFM|inspectoratul|school inspectorate|registrar|secretariatul/.test(t),t);
+    }else if(!/Nu colectăm|We do not collect/.test(t)){
       const link=reply.locator('a.scope-source');assert.equal(await link.count(),1);
       assert.ok((await link.getAttribute('href')).startsWith('https://'));
       assert.ok((await link.getAttribute('rel')).includes('noopener'));
@@ -473,6 +476,41 @@ async function testRadar(browser,{name,mobile,viewport},url){
     if(!/Nu am identificat|I could not identify/.test(target))assert.ok(!cleared.includes(target)&&!cleared.includes(translated),cleared);
    }
    console.log('PASS '+name+' '+module+' V21 catalogue and visible scoped answers, polarity, unknown, RO/EN rerender/reset');
+   const casesV22={"cariera": [["ro", [["Ce surse publice si criterii de recrutare ajuta la compararea unei reconversii profesionale cu cerintele unei ocupatii?", "competențele transferabile", "known"]]], ["en", [["Which public sources and hiring criteria help compare a career switch against the requirements of an occupation?", "transferable skills", "known"]]], ["ro", [["Analizez programe de formare profesionala in domeniul tehnic.", "programa", "known"], ["Trecem la o intrebare despre arbitrajul sportiv profesionist.", "instituția publică competentă", "neutral"], ["Ce pasi de verificare raman fara sa folosim domeniul tehnic anterior?", "instituția publică competentă", "neutral"]]], ["en", [["I am reviewing technical vocational training programmes.", "syllabus", "known"], ["Moving to a question about professional sports arbitration.", "public authority competent", "neutral"], ["Which verification steps remain without using the earlier technical field?", "public authority competent", "neutral"]]]], "student": [["ro", [["Ce documente si etape de recunoastere sau finantare sunt relevante pentru o mobilitate universitara?", "acordul de studii", "known"]]], ["en", [["Which documents and recognition or funding steps are relevant for a university mobility?", "learning agreement", "known"]]], ["ro", [["Caut informatii despre cazarea in caminul studentesc.", "biroul de cazare", "known"], ["Inlocuieste subiectul cu recunoasterea creditelor la transfer.", "ECTS", "known"], ["Ce procedura publica verificam pentru acest nou subiect?", "ECTS", "known"]]], ["en", [["I am looking for information about student dorm housing.", "accommodation office", "known"], ["Replace the topic with credit recognition on transfer.", "ECTS", "known"], ["Which public procedure should we check for this new topic?", "ECTS", "known"]]]], "parinte": [["ro", [["Exista o confirmare oficiala despre tratamentul fiscal al unei donatii caritabile pentru elevi?", "instituția publică competentă", "neutral"]]], ["en", [["Is there an official confirmation on the tax treatment of a charitable donation for pupils?", "public authority competent", "neutral"]]], ["ro", [["Verificam regulamentele si transportul scolar pentru inscriere.", "transport școlar", "known"], ["Schimbam pe o cerere despre omologarea unui brevet medical.", "instituția publică competentă", "neutral"], ["Unde verificam corect fara sa pastram subiectul scolar initial?", "instituția publică competentă", "neutral"]]], ["en", [["We are checking school regulations and transport for enrolment.", "school transport", "known"], ["Switching to a request about medical patent approval.", "public authority competent", "neutral"], ["Where do we check properly without keeping the initial school topic?", "public authority competent", "neutral"]]]]};
+
+   for(const [language,turns] of casesV22[module]){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    for(const [q,expected,mode] of turns){
+     await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();assert.ok(t.includes(expected),t);
+     if(mode==='neutral'){
+      assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+      assert.ok(!/ANOFM|AJOFM|inspectoratul|school inspectorate|registrar|secretariatul|medical patent|brevet medical|arbitrajul sportiv|sports arbitration/.test(t),t);
+     }
+    }
+   }
+   for(const language of ['ro','en']){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const coverage=area.locator('details.scope-catalogue');
+    await click(coverage.locator('summary'),mobile);
+    const key={cariera:'training',student:'mobility',parinte:'transport'}[module],choice=coverage.locator('button.scope-choice[data-topic="'+key+'"]');
+    assert.ok(await choice.isVisible());
+    if(mobile)await choice.tap();else {await choice.focus();await choice.press('Enter');}
+    const reply=area.locator('.dialog-message.assistant').last();
+    assert.ok((await reply.innerText()).includes(language==='ro'?'Am eliminat contextul anterior':'I cleared the earlier context'));
+    const link=reply.locator('a.scope-source');assert.equal(await link.count(),1);
+    assert.ok((await link.getAttribute('href')).startsWith('https://'));
+    await area.locator('textarea').fill(language==='ro'?'Ce documente publice verific pentru acest subiect?':'Which public documents do I check for this topic?');
+    await click(area.locator('button[type="submit"]'),mobile);
+    assert.equal(await area.locator('.dialog-message.assistant').last().locator('a.scope-source').count(),1);
+    await click(page.locator('button[data-lang="'+(language==='ro'?'en':'ro')+'"]'),mobile);
+    assert.ok((await area.locator('.dialog-message.assistant').last().innerText()).includes(language==='ro'?'Topic:':'Subiect:'));
+    await click(area.locator('.dialog-reset'),mobile);
+    assert.equal(await area.locator('.dialog-message.user').count(),0);
+   }
+   console.log('PASS '+name+' '+module+' V22 neutral unknown, shared bilingual concepts, direct catalogue keyboard/touch and follow-up');
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
