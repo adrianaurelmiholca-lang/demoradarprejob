@@ -52,7 +52,7 @@ async function testACP(browser,{name,mobile,viewport},url){
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
   assert.deepEqual(await buttons.allTextContents(),['Descoperă Solon →','Descoperă Argus →','Descoperă Alira →']);
-  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB este centrul.*RAG PREJOB este biblioteca/);
+  assert.equal(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),ARGUS_TRANSLATIONS['ACP_SITE_FINAL.html']['team-hq-rag'][0]);
   const sourceLink=page.locator('[data-i18n-id="team-sources"]');
   assert.match(await sourceLink.innerText(),/Surse și explicații/);
   assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
@@ -110,7 +110,8 @@ async function testACP(browser,{name,mobile,viewport},url){
   }
   const en=page.locator('button[data-lang="en"]');await click(en,mobile);
   assert.deepEqual(await buttons.allTextContents(),['Discover Solon →','Discover Argus →','Discover Alira →']);
-  assert.match(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),/HQ PREJOB is the centre.*RAG PREJOB is the documentary library/);
+  assert.deepEqual(await page.locator('.operation-secondary-grid img').evaluateAll(els=>els.map(e=>e.alt)),['Adrian','PREJOB polo shirt, front – PREJOB in Morse code','PREJOB polo shirt, back – Morse alphabet','Black PREJOB cap – Morse code']);
+  assert.equal(await page.locator('[data-i18n-id="team-hq-rag"]').innerText(),ARGUS_TRANSLATIONS['ACP_SITE_FINAL.html']['team-hq-rag'][1]);
   assert.match(await sourceLink.innerText(),/Sources and details/);
   assert.equal(new URL(await sourceLink.getAttribute('href')).hash,'#surse');
 
