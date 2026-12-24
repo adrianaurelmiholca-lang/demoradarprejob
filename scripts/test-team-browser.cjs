@@ -462,7 +462,14 @@ async function testRadar(browser,{name,mobile,viewport},url){
       await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
       const reply=area.locator('.dialog-message.assistant').last();
       const t=await reply.innerText();assert.ok(t.includes(i===0?first:target),t);
-      if(i>0)assert.ok(!t.includes(first)&&!t.includes('zeta'),t);
+      if(i>0){
+        const body=await reply.evaluate(e=>{const c=e.cloneNode(true);c.querySelectorAll('button.scope-choice').forEach(b=>b.remove());return c.innerText||c.textContent});
+        assert.ok(!body.includes(first)&&!body.includes('zeta'),body);
+        if(/Nu am identificat|I could not identify/.test(target)){
+          assert.equal(await reply.locator('a.scope-source,a.rag-source').count(),0);
+          assert.equal(await reply.locator('button.scope-choice').count(),module==='cariera'?3:4);
+        }
+      }
       if(i===2)assert.ok(t.includes(detail),t);
       assert.equal(await reply.locator('a.rag-source').count(),0);
     }
