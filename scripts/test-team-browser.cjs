@@ -511,6 +511,33 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await area.locator('.dialog-message.user').count(),0);
    }
    console.log('PASS '+name+' '+module+' V22 neutral unknown, shared bilingual concepts, direct catalogue keyboard/touch and follow-up');
+   if(module==='student'){
+    for(const language of ['ro','en']){
+     await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+     await click(area.locator('.dialog-reset'),mobile);
+     const turns=language==='ro'?[
+      ['Ce pasi procedurali si limite se aplica la recunoasterea creditelor, mobilitate si finantare in admitere?', ['ECTS','finanțare','comisia de admitere']],
+      ['Analizez cazarea in camin si regulile de finantare pentru anul universitar.', ['biroul de cazare','finanțare']],
+      ['Inlocuieste cu o intrebare despre echivalarea la admitere in acelasi catalog.', ['Am eliminat contextul anterior','ECTS']],
+      ['Ce repere procedurale verificam pentru noua optiune?', ['ECTS','secretariatul']]
+     ]:[
+      ['What procedural steps and limits apply to credit recognition, mobility and funding in admissions?', ['ECTS','funding','admissions office']],
+      ['I am reviewing dorm housing and funding rules for the academic year.', ['accommodation office','funding']],
+      ['Replace with a question about admission recognition within the same catalogue.', ['I cleared the earlier context','ECTS']],
+      ['Which procedural benchmarks should we check for the new option?', ['ECTS','registrar']]
+     ];
+     for(const [index,[q,expect]] of turns.entries()){
+      await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+      const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+      for(const token of expect)assert.ok(t.includes(token),t);
+      if(index===0)assert.equal(await reply.locator('a.scope-source').count(),2);
+      if(index>=2){assert.ok(!/cazare|accommodation|bursele|bursă|scholarship|funding|finanțare/.test(t),t);assert.equal(await reply.locator('a.scope-source').count(),1);}
+     }
+     await click(area.locator('.dialog-reset'),mobile);
+    }
+    console.log('PASS '+name+' student V23 composed scope, funding to recognition explicit clear, current answer follow-up RO/EN');
+   }
+
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
