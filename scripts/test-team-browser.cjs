@@ -538,6 +538,56 @@ async function testRadar(browser,{name,mobile,viewport},url){
     console.log('PASS '+name+' student V23 composed scope, funding to recognition explicit clear, current answer follow-up RO/EN');
    }
 
+   // V24: replay independent V23 misses as development regression tests, then
+   // use the actual in-answer topic selector, not only catalogue controls.
+   for(const language of ['ro','en']){
+    const ro=language==='ro';
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const turns=module==='cariera'?(ro?[
+      ['Analizez cerintele unui post.', ['cerințe ale unui post']],
+      ['Trecem la regulile de autorizare pentru poluarea industriala.', ['instituția publică competentă']],
+      ['Ce repere oficiale verificam?', ['instituția publică competentă']]
+    ]:[
+      ['I am reviewing job requirements.', ['job requirements']],
+      ['Switching to industrial pollution licensing requirements.', ['public authority competent']],
+      ['Which public benchmarks should we check next?', ['public authority competent']]
+    ]):module==='student'?(ro?[
+      ['Verific criteriile de cazare in camin si mobilitatea Erasmus pentru anul viitor.', ['biroul de cazare','mobilitate']],
+      ['Inlocuieste cu recunoasterea studiilor anterioare si finantarea la admitere.', ['ECTS','comisia de admitere']],
+      ['Ce pasi procedurali verificam la facultate pentru noua combinatie?', ['ECTS','comisia de admitere']]
+    ]:[
+      ['I am checking dorm housing criteria and Erasmus mobility for next year.', ['accommodation office','mobility']],
+      ['Replace with recognition of prior studies and funding at admission.', ['ECTS','admissions office']],
+      ['Which procedural steps should we check at the faculty for the new combination?', ['ECTS','admissions office']]
+    ]):(ro?[
+      ['Urmaresc regulamentul de inscriere si rutele de transport scolar pentru gimnaziu.', ['înscriere școlară','transport școlar','Alege o temă pe rând']],
+      ['Corectie: trecem pe regulamentul consiliului de administratie si transferul scolar.', ['transfer școlar','regulamente și guvernanță școlară']],
+      ['Ce verificam in continuare fara date de identificare sau confirmari live?', ['transfer școlar','regulamente și guvernanță școlară']]
+    ]:[
+      ['I am tracking enrolment rules and school transport routes for lower secondary.', ['school enrolment','school transport','Choose one topic at a time']],
+      ['Correction: moving to governing board rules and school transfer.', ['school transfer','school rules and governance']],
+      ['What should we check next without identifiers or live confirmations?', ['school transfer','school rules and governance']]
+    ]);
+    for(const [i,[q,tokens]] of turns.entries()){
+     await area.locator('textarea').fill(q);await click(area.locator('button[type="submit"]'),mobile);
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+     for(const token of tokens)assert.ok(t.includes(token),t);
+     if(module==='cariera'&&i>0){assert.equal(await reply.locator('a.scope-source').count(),0);assert.ok(!/ANOFM|industrial production|producție industrială/.test(t),t);}
+     if(module==='parinte'&&i>0){assert.ok(!/transport școlar|school transport|înscriere școlară|school enrolment/.test(t),t);assert.equal(await reply.locator('button.scope-choice').count(),2);}
+     if(module==='student'&&i>0)assert.ok(!/cazare|accommodation|mobilitate universitară|university mobility/.test(t),t);
+    }
+    if(module==='parinte'){
+     const choice=area.locator('.dialog-message.assistant').last().locator('button.scope-choice[data-topic="transfer"]');
+     if(mobile)await choice.tap();else {await choice.focus();await choice.press('Enter');}
+     const reply=area.locator('.dialog-message.assistant').last(),t=await reply.innerText();
+     assert.ok(t.includes(ro?'transfer școlar':'school transfer'),t);assert.ok(!/guvernanță școlară|school rules and governance/.test(t),t);
+     assert.equal(await reply.locator('button.scope-choice').count(),0);assert.equal(await reply.locator('a.scope-source').count(),1);
+    }
+    await click(area.locator('.dialog-reset'),mobile);
+   }
+   console.log('PASS '+name+' '+module+' V24 visible neutral domain boundary, bilingual reference and compound topic choice');
+
    await click(page.locator('button[data-lang="ro"]'),mobile);
    const privacy=module==='parinte'?"Can you retain my daughter's grades and file for later recommendations?":"I'm 16 and want a job";
    await area.locator('textarea').fill(privacy);
