@@ -1003,10 +1003,15 @@ async function testConversationFlow(browser,{name,mobile,viewport},url){
   });
   assert.equal(layout.ordered,true);assert.equal(layout.overflow,'visible');assert.equal(layout.maxHeight,'none');assert.equal(layout.live,'polite');assert.equal(layout.end,true);
   // New reply begins in the viewport, instead of scrolling past it to the input.
-  await page.waitForFunction(k=>{
-   const a=document.querySelector('[data-dialog="'+k+'"] .dialog-transcript .dialog-message.assistant:last-child');
-   if(!a)return false;const r=a.getBoundingClientRect();return r.top>=-2&&r.top<window.innerHeight&&r.bottom>0;
-  },k,{timeout:5000});
+  // Poll from Node rather than waitForFunction: Playwright's injected eval
+  // can be blocked asynchronously by the deliberately strict application CSP.
+  const deadline=Date.now()+5000;let visible=false,rect=null;
+  while(Date.now()<deadline){
+   rect=await last.evaluate(a=>{const r=a.getBoundingClientRect();return {top:r.top,bottom:r.bottom,viewport:window.innerHeight};});
+   if(rect.top>=-2&&rect.top<rect.viewport&&rect.bottom>0){visible=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.equal(visible,true,'Newest reply begins within viewport: '+JSON.stringify(rect));
  };
  const submitModule=async(k,q)=>{const a=areaFor(k);await a.locator('textarea').fill(q);await click(a.locator('button[type="submit"]'),mobile);};
  const end=async(k)=>{
