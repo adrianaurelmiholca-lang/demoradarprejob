@@ -167,6 +167,7 @@ async function testRadar(browser,{name,mobile,viewport},url){
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
    // Pilot questions are now the same bounded cards in both languages.
+   await click(area.locator('.dialog-reset'),mobile);
    const bank=area.locator('button[data-card]');
    assert.equal(await bank.count(),7);
    const enPrompt=await bank.first().innerText();
@@ -972,12 +973,112 @@ async function testBucharestPilot(browser,{name,mobile,viewport},url){
  }finally{await ctx.close();}
 }
 
+async function testConversationFlow(browser,{name,mobile,viewport},url){
+ const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+ await instrument(ctx);
+ const page=await ctx.newPage(),errors=[],outside=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',req=>{const u=req.url();if(!u.startsWith('data:')&&!u.startsWith('blob:')&&(!u.startsWith(url)||req.method()!=='GET'||new URL(u).search))outside.push({u,method:req.method()})});
+ const areaFor=k=>page.locator('[data-dialog="'+k+'"]');
+ const home=page.locator('#dialog-home');
+ const starter={
+  cariera:{ro:'Am 20 de ani, nu mai merg la școală și nu lucrez. De unde încep?',en:'I am 20, out of education and not working. Where do I start?'},
+  student:{ro:'Sunt la facultate, dar încă nu știu ce meserie voi avea. E normal?',en:'I am at university but do not yet know what job I will have. Is that normal?'},
+  parinte:{ro:'Copilul meu nu știe ce vrea să devină. Cum îl pot ajuta?',en:'My child does not know what they want to become. How can I help?'}
+ };
+ const checkActive=async(k,turns)=>{
+  const area=areaFor(k),last=area.locator('.dialog-message.assistant').last();
+  await last.waitFor({state:'visible'});
+  assert.equal(await area.locator('.dialog-starting').isVisible(),false);
+  assert.equal(await area.locator('button[data-card]:visible').count(),0);
+  assert.equal(await area.locator('button[data-qa-review]:visible').count(),0);
+  const roles=await area.locator('.dialog-transcript .dialog-message').evaluateAll(nodes=>nodes.map(e=>e.classList.contains('user')?'user':'assistant'));
+  assert.deepEqual(roles,Array.from({length:turns},()=>['user','assistant']).flat());
+  const layout=await area.evaluate(a=>{
+   const chat=a.querySelector('.dialog-transcript'),form=a.querySelector('.dialog-form'),actions=a.querySelector('.dialog-actions');
+   const last=chat.lastElementChild,prev=last.previousElementSibling;
+   return {ordered:prev.getBoundingClientRect().bottom<=last.getBoundingClientRect().top&&last.getBoundingClientRect().bottom<=form.getBoundingClientRect().top&&form.getBoundingClientRect().bottom<=actions.getBoundingClientRect().top,
+     overflow:getComputedStyle(chat).overflowY,maxHeight:getComputedStyle(chat).maxHeight,
+     live:chat.getAttribute('aria-live'),end:!!actions.querySelector('.dialog-end')};
+  });
+  assert.equal(layout.ordered,true);assert.equal(layout.overflow,'visible');assert.equal(layout.maxHeight,'none');assert.equal(layout.live,'polite');assert.equal(layout.end,true);
+  // New reply begins in the viewport, instead of scrolling past it to the input.
+  await page.waitForFunction(k=>{
+   const a=document.querySelector('[data-dialog="'+k+'"] .dialog-transcript .dialog-message.assistant:last-child');
+   if(!a)return false;const r=a.getBoundingClientRect();return r.top>=-2&&r.top<window.innerHeight&&r.bottom>0;
+  },k,{timeout:5000});
+ };
+ const submitModule=async(k,q)=>{const a=areaFor(k);await a.locator('textarea').fill(q);await click(a.locator('button[type="submit"]'),mobile);};
+ const end=async(k)=>{
+  await click(areaFor(k).locator('.dialog-end'),mobile);await page.locator('#acasa').waitFor({state:'visible'});
+  assert.equal(await areaFor(k).locator('.dialog-message').count(),0);
+  assert.equal(await home.locator('textarea').inputValue(),'');
+  assert.equal(await page.locator('#acasa .choices').isVisible(),true);
+  assert.equal(await page.locator('#dialog-home-actions').isVisible(),false);
+ };
+ try{
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  // Confirm existing age gate on a free-form home entry, including decline.
+  await home.locator('textarea').fill(starter.cariera.ro);await click(home.locator('button[type="submit"]'),mobile);
+  await page.locator('#prejob-age-dialog').waitFor({state:'visible'});
+  await click(page.locator('#prejob-age-decline'),mobile);
+  assert.equal(await home.locator('textarea').inputValue(),'');
+  assert.equal(await page.locator('#acasa').isVisible(),true);
+  await home.locator('textarea').fill(starter.cariera.ro);await click(home.locator('button[type="submit"]'),mobile);
+  await click(page.locator('#prejob-age-confirm'),mobile);
+  await page.locator('#cariera').waitFor({state:'visible'});
+  await checkActive('cariera',1);await end('cariera');
+  for(const lng of ['ro','en']){
+   await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
+   for(const k of ['cariera','student','parinte']){
+    // Direct home typed question -> unchanged automatic module routing.
+    await home.locator('textarea').fill(starter[k][lng]);await click(home.locator('button[type="submit"]'),mobile);
+    await page.waitForURL('**/#'+k,{timeout:5000});await page.locator('#'+k).waitFor({state:'visible'});
+    const a=areaFor(k);await checkActive(k,1);
+    assert.ok((await a.locator('.dialog-message.user').first().innerText()).includes(starter[k][lng]));
+    await click(a.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]').first(),mobile);
+    await checkActive(k,2);
+    await submitModule(k,lng==='ro'?'Cine este ARGUS?':'Who is ARGUS?');await checkActive(k,3);
+    await click(a.locator('.dialog-reset'),mobile);
+    assert.equal(await a.locator('.dialog-message').count(),0);
+    assert.equal(await a.locator('.dialog-starting').isVisible(),true);
+    assert.equal(await a.locator('button[data-card]:visible').count(),7);
+    assert.equal(await page.locator('#'+k).isVisible(),true);
+    // Initial suggestion begins the same thread, then manual free-form.
+    await click(a.locator('button[data-card]').first(),mobile);await checkActive(k,1);
+    await submitModule(k,lng==='ro'?'Cine este ARGUS?':'Who is ARGUS?');await checkActive(k,2);
+    await end(k);
+   }
+   // Ambiguous home entry displayed above module clarification; no duplicate text in composer.
+   const unknown=lng==='ro'?'QZXV — exemplu neclasificat?':'QZXV — unclassified example?';
+   await home.locator('textarea').fill(unknown);await click(home.locator('button[type="submit"]'),mobile);
+   const hs=page.locator('#dialog-home-status');
+   await hs.locator('.dialog-message.assistant').waitFor({state:'visible'});
+   assert.ok((await hs.locator('.dialog-message.user').innerText()).includes(unknown));
+   assert.equal(await home.locator('textarea').inputValue(),'');
+   assert.equal(await page.locator('#acasa .choices').isVisible(),false);
+   assert.equal(await hs.locator('button.dialog-question').count(),3);
+   assert.ok(await hs.evaluate(e=>e.getBoundingClientRect().bottom<=document.querySelector('#dialog-home').getBoundingClientRect().top));
+   await click(hs.locator('button.dialog-question').first(),mobile);await page.locator('#cariera').waitFor({state:'visible'});
+   await checkActive('cariera',1);assert.ok((await areaFor('cariera').locator('.dialog-message.user').innerText()).includes(unknown));await end('cariera');
+   // Direct meta answer on home remains chronological and explicit end returns dashboard.
+   await home.locator('textarea').fill(lng==='ro'?'Cine este ARGUS?':'Who is ARGUS?');await click(home.locator('button[type="submit"]'),mobile);
+   assert.equal(await hs.locator('.dialog-message.user').count(),1);assert.equal(await hs.locator('.dialog-message.assistant').count(),1);
+   await click(page.locator('#dialog-home-actions .dialog-end'),mobile);
+   assert.equal(await hs.locator('.dialog-message').count(),0);assert.equal(await page.locator('#acasa .choices').isVisible(),true);
+  }
+  assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  assert.deepEqual(await page.evaluate(()=>({local:Object.keys(localStorage),session:Object.keys(sessionStorage),cookie:document.cookie})),{local:[],session:['prejob-age-18-confirmed'],cookie:''});
+  console.log('PASS '+name+' E5 dialogue ergonomics: 3 modules RO/EN, direct home gate/routing/clarification, chronological layout and visible newest reply, starter concealment, contextual follow-up, reset and explicit end, no new data flows');
+ }finally{await ctx.close();}
+}
+
 (async()=>{
  await fs.mkdir(reports,{recursive:true});
  const acp=await fixture('ACP_SITE_FINAL.html'),radar=await fixture('RADAR_PREJOB_FINAL.html');
  try{
   for(const [engine,cfg] of [[chromium,{name:'chromium-desktop',mobile:false,viewport:{width:1440,height:900}}],[chromium,{name:'chromium-mobile',mobile:true,viewport:{width:390,height:844}}],[webkit,{name:'webkit-mobile',mobile:true,viewport:{width:390,height:844}}]]){
-   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url);await testBucharestPilot(browser,cfg,radar.url);await testArgusEditorial(browser,cfg,acp.url,'ACP');await testArgusEditorial(browser,cfg,radar.url,'RADAR');await testEditorialE2(browser,cfg,acp.url,'ACP');await testEditorialE2(browser,cfg,radar.url,'RADAR')}finally{await browser.close()}
+   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url);await testBucharestPilot(browser,cfg,radar.url);await testConversationFlow(browser,cfg,radar.url);await testArgusEditorial(browser,cfg,acp.url,'ACP');await testArgusEditorial(browser,cfg,radar.url,'RADAR');await testEditorialE2(browser,cfg,acp.url,'ACP');await testEditorialE2(browser,cfg,radar.url,'RADAR')}finally{await browser.close()}
   }
  }finally{acp.server.close();radar.server.close()}
  console.log('PREJOB_TEAM_BROWSER_ALL_PASS');
