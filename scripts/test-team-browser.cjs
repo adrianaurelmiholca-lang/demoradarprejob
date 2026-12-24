@@ -906,12 +906,78 @@ async function testEditorialE2(browser,{name,mobile,viewport},url,kind){
  }finally{await ctx.close()}
 }
 
+async function testBucharestPilot(browser,{name,mobile,viewport},url){
+ const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:1,reducedMotion:'reduce'});
+ await instrument(ctx);
+ const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  for(const module of ['cariera','student','parinte']){
+   await click(page.locator('#acasa a.choice[href="#'+module+'"]'),mobile);
+   if(module==='cariera')await click(page.locator('#prejob-age-confirm'),mobile);
+   await page.waitForURL('**/#'+module);
+   const area=page.locator('[data-dialog="'+module+'"]');
+   await area.waitFor({state:'visible'});
+   for(const language of ['ro','en']){
+    await click(page.locator('button[data-lang="'+language+'"]'),mobile);
+    await click(area.locator('.dialog-reset'),mobile);
+    const label=language==='ro'?'Pilot București':'Bucharest pilot';
+    const assertScope=async()=>{
+     const scope=area.locator('#pilot-scope-'+module);
+     assert.ok(await scope.isVisible());
+     assert.ok((await scope.innerText()).startsWith(label));
+     const buttons=area.locator('button.dialog-question');
+     assert.ok(await buttons.count()>0);
+     for(const b of await buttons.all()){
+      assert.equal(await b.getAttribute('data-pilot-scope'),'bucharest');
+      assert.equal(await b.getAttribute('aria-describedby'),'pilot-scope-'+module);
+      assert.doesNotMatch(await b.innerText(),/toată România|across Romania|la nivel național|nationwide|nationally/i);
+     }
+    };
+    assert.equal(await area.locator('button[data-card]').count(),7);
+    assert.equal(await area.locator('button[data-qa-review]').count(),module==='cariera'?3:4);
+    assert.equal(await area.locator('button[data-qa-review="CAR_ELEC_SALARY_REF"]').count(),0);
+    for(const selector of ['.bank-title','.qa-review-questions summary','.scope-catalogue summary'])
+     assert.ok((await area.locator(selector).innerText()).includes(label));
+    await assertScope();
+    await click(area.locator('button[data-card]').first(),mobile);
+    assert.equal(await area.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]').count(),2);
+    await assertScope();
+    await click(area.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]').first(),mobile);
+    await assertScope();
+    await click(area.locator('.dialog-reset'),mobile);
+    await click(area.locator('.qa-review-questions summary'),mobile);
+    await click(area.locator('button[data-qa-review]').first(),mobile);
+    await assertScope();
+    await click(area.locator('.dialog-reset'),mobile);
+    await click(area.locator('.scope-catalogue summary'),mobile);
+    await click(area.locator('.scope-choice').first(),mobile);
+    await assertScope();
+    if(module==='cariera'){
+     await click(area.locator('.dialog-reset'),mobile);
+     await area.locator('textarea').fill(language==='ro'?'Ce salariu mediu exact are un electrician în toată România acum?':'What exact average salary does an electrician earn across Romania right now?');
+     await click(area.locator('button[type="submit"]'),mobile);
+     assert.match(await area.locator('.dialog-message.assistant').last().innerText(),language==='ro'?/Nu avem o serie statistică oficială reprezentativă/:/We have no current representative official statistical series/);
+     await assertScope();
+    }
+    await click(area.locator('.dialog-reset'),mobile);
+   }
+   await click(page.locator('button[data-lang="ro"]'),mobile);
+   await page.evaluate(()=>location.hash='#acasa');
+   await page.locator('#acasa').waitFor({state:'visible'});
+  }
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  console.log('PASS '+name+' Bucharest pilot: all 3 modules RO/EN, 21 starter and 11 reviewed suggestions, scope and linked routes, manual national abstention');
+ }finally{await ctx.close();}
+}
+
 (async()=>{
  await fs.mkdir(reports,{recursive:true});
  const acp=await fixture('ACP_SITE_FINAL.html'),radar=await fixture('RADAR_PREJOB_FINAL.html');
  try{
   for(const [engine,cfg] of [[chromium,{name:'chromium-desktop',mobile:false,viewport:{width:1440,height:900}}],[chromium,{name:'chromium-mobile',mobile:true,viewport:{width:390,height:844}}],[webkit,{name:'webkit-mobile',mobile:true,viewport:{width:390,height:844}}]]){
-   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url);await testArgusEditorial(browser,cfg,acp.url,'ACP');await testArgusEditorial(browser,cfg,radar.url,'RADAR');await testEditorialE2(browser,cfg,acp.url,'ACP');await testEditorialE2(browser,cfg,radar.url,'RADAR')}finally{await browser.close()}
+   const browser=await engine.launch({headless:true});try{await testACP(browser,cfg,acp.url);await testRadar(browser,cfg,radar.url);await testBucharestPilot(browser,cfg,radar.url);await testArgusEditorial(browser,cfg,acp.url,'ACP');await testArgusEditorial(browser,cfg,radar.url,'RADAR');await testEditorialE2(browser,cfg,acp.url,'ACP');await testEditorialE2(browser,cfg,radar.url,'RADAR')}finally{await browser.close()}
   }
  }finally{acp.server.close();radar.server.close()}
  console.log('PREJOB_TEAM_BROWSER_ALL_PASS');
