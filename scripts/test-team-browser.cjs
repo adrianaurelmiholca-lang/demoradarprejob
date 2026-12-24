@@ -472,7 +472,12 @@ async function testRadar(browser,{name,mobile,viewport},url){
     assert.equal(await area.locator('.dialog-message.user').count(),0);
     await area.locator('textarea').fill(language==='ro'?'Ce documente publice verific pentru acest subiect?':'Which public documents do I check for this topic?');
     await click(area.locator('button[type="submit"]'),mobile);
-    const cleared=await area.locator('.dialog-message.assistant').last().innerText();
+    const resetReply=area.locator('.dialog-message.assistant').last();
+    // Catalogue buttons are available options, not a retained answer/context.
+    const cleared=await resetReply.evaluate(e=>{const c=e.cloneNode(true);c.querySelectorAll('button.scope-choice').forEach(b=>b.remove());return c.innerText||c.textContent});
+    assert.match(cleared,/Nu am identificat|I could not identify/);
+    assert.equal(await resetReply.locator('a.scope-source,a.rag-source').count(),0);
+    assert.equal(await resetReply.locator('button.scope-choice').count(),module==='cariera'?3:4);
     if(!/Nu am identificat|I could not identify/.test(target))assert.ok(!cleared.includes(target)&&!cleared.includes(translated),cleared);
    }
    console.log('PASS '+name+' '+module+' V21 catalogue and visible scoped answers, polarity, unknown, RO/EN rerender/reset');
