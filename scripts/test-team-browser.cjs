@@ -48,6 +48,26 @@ async function testACP(browser,{name,mobile,viewport},url){
  await instrument(ctx);
  const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
+  // Principiul Brâncuși: retain section meaning, remove decorative numbering, concise hero, RO/EN.
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  const brancusiACP={
+   ro:{'10x':'Conectăm expertiza, educația și economia în proiecte utile societății.','14x':'Identitate instituțională','20x':'Direcții propuse','36x':'Proiect strategic ACP','48x':'Contact și cooperare'},
+   en:{'10x':'We bring expertise, education and the economy together in projects that benefit society.','14x':'Who we are','20x':'Proposed areas of work','36x':'ACP strategic project','48x':'Contact and cooperation'}
+  };
+  for(const lng of ['ro','en','ro']){
+   await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
+   for(const [id,value] of Object.entries(brancusiACP[lng])){
+    const element=page.locator('[data-i18n-id="'+id+'"]');
+    assert.equal(await element.count(),1);
+    assert.equal((await element.textContent()).trim(),value);
+    assert.equal(await element.isVisible(),true);
+   }
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'ACP homepage overflow');
+   assert.equal(await page.locator('#acasa .hero-actions a').count(),4,'Keep all four hero destinations');
+   assert.equal(await page.locator('#acasa .hero-actions a[href*="radar"]').count(),1);
+  }
+  await snapshot(page,name+'-brancusi-acp-home');
+  console.log('PASS '+name+' Principiul Brancusi ACP homepage RO/EN, retained destinations, no overflow');
   await page.goto(url+'#echipa',{waitUntil:'domcontentloaded'});
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
@@ -128,6 +148,19 @@ async function testRadar(browser,{name,mobile,viewport},url){
 
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
+  // Principiul Brâncuși: the home subheading now discloses demonstration scope, not a second prompt.
+  for(const lng of ['ro','en','ro']){
+   await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
+   const scope=page.locator('#acasa [data-i18n="11"]');
+   assert.equal((await scope.textContent()).trim(),lng==='ro'?'Demonstrație · electrician în București':'Demo · electrician in Bucharest');
+   assert.equal(await scope.isVisible(),true);
+   assert.equal(await page.locator('#dialog-home textarea').isVisible(),true);
+   assert.ok(await page.locator('#dialog-home textarea').getAttribute('aria-label'));
+   assert.deepEqual(await page.locator('#acasa a.choice').evaluateAll(a=>a.map(e=>e.getAttribute('href'))),['#cariera','#student','#parinte']);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'RADAR homepage overflow');
+  }
+  await snapshot(page,name+'-brancusi-radar-home');
+  console.log('PASS '+name+' Principiul Brancusi RADAR scope RO/EN, composer and ordered modules, no overflow');
   assert.equal(await page.locator('#acasa #wipe-tab,#acasa #wipe-hint,#acasa .wipe-line').count(),0);
   assert.doesNotMatch(await page.locator('#acasa').innerText(),/Fără date personale|10 minute de inactivitate|Șterge tot/);
 
