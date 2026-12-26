@@ -200,7 +200,7 @@ async function testRadar(browser,{name,mobile,viewport},url){
    await click(page.locator('button[data-lang="en"]'),mobile);
    assert.equal(await area.locator('.dialog-note').count(),1);
    assert.equal((await area.locator('.dialog-note').innerText()).trim(),"Responses are demonstrations for Bucharest; do not enter personal information.");
-   assert.match(await page.locator('[data-i18n="gdpr-free"]').textContent(),/10 minutes/);
+   assert.match(await page.locator('[data-i18n="gdpr-free"]').textContent(),/ten minutes without dialogue activity/);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
    // Pilot questions are now the same bounded cards in both languages.
