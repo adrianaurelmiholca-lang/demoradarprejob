@@ -148,19 +148,19 @@ async function testRadar(browser,{name,mobile,viewport},url){
 
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  // Principiul Brâncuși: the home subheading now discloses demonstration scope, not a second prompt.
+  // Principiul Brâncuși: no demonstration subtitle; composer and original modules remain.
   for(const lng of ['ro','en','ro']){
    await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
    const scope=page.locator('#acasa [data-i18n="11"]');
-   assert.equal((await scope.textContent()).trim(),lng==='ro'?'Demonstrație · electrician în București':'Demo · electrician in Bucharest');
-   assert.equal(await scope.isVisible(),true);
+   assert.equal(await scope.count(),0);
+   assert.doesNotMatch(await page.locator('#acasa').innerText(),/Demonstrație · electrician în București|Demo · electrician in Bucharest/);
    assert.equal(await page.locator('#dialog-home textarea').isVisible(),true);
    assert.ok(await page.locator('#dialog-home textarea').getAttribute('aria-label'));
    assert.deepEqual(await page.locator('#acasa a.choice').evaluateAll(a=>a.map(e=>e.getAttribute('href'))),['#cariera','#student','#parinte']);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'RADAR homepage overflow');
   }
   await snapshot(page,name+'-brancusi-radar-home');
-  console.log('PASS '+name+' Principiul Brancusi RADAR scope RO/EN, composer and ordered modules, no overflow');
+  console.log('PASS '+name+' Principiul Brancusi RADAR subtitle removed RO/EN, composer and ordered modules, no overflow');
   assert.equal(await page.locator('#acasa #wipe-tab,#acasa #wipe-hint,#acasa .wipe-line').count(),0);
   assert.doesNotMatch(await page.locator('#acasa').innerText(),/Fără date personale|10 minute de inactivitate|Șterge tot/);
 
@@ -190,13 +190,17 @@ async function testRadar(browser,{name,mobile,viewport},url){
    assert.deepEqual(Object.keys(storageBefore.session),['prejob-age-18-confirmed']);
    assert.equal(storageBefore.cookie,'');
    const area=page.locator('[data-dialog="'+module+'"]');
-   assert.equal(await area.locator('.dialog-note').filter({hasText:/Fără date personale.*10 minute de inactivitate/}).count(),1);
+   assert.equal(await area.locator('.dialog-note').count(),1);
+   assert.equal((await area.locator('.dialog-note').innerText()).trim(),"Răspunsurile sunt demonstrative, pentru București; nu introduce date personale.");
+   assert.match(await page.locator('[data-i18n="gdpr-free"]').textContent(),/10 minute/);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Șterge tot');
    await area.locator('textarea').fill('Cine este ARGUS?');
    await click(area.locator('button[type="submit"]'),mobile);
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Gardianul integrității/);
    await click(page.locator('button[data-lang="en"]'),mobile);
-   assert.equal(await area.locator('.dialog-note').filter({hasText:/No personal details.*10 minutes of inactivity/}).count(),1);
+   assert.equal(await area.locator('.dialog-note').count(),1);
+   assert.equal((await area.locator('.dialog-note').innerText()).trim(),"Responses are demonstrations for Bucharest; do not enter personal information.");
+   assert.match(await page.locator('[data-i18n="gdpr-free"]').textContent(),/ten minutes without dialogue activity/);
    assert.equal(await area.locator('.dialog-reset').innerText(),'Clear all');
    assert.match(await area.locator('.dialog-message.assistant').last().innerText(),/Guardian of the integrity/);
    // Pilot questions are now the same bounded cards in both languages.
@@ -955,11 +959,13 @@ async function testBucharestPilot(browser,{name,mobile,viewport},url){
    for(const language of ['ro','en']){
     await click(page.locator('button[data-lang="'+language+'"]'),mobile);
     await click(area.locator('.dialog-reset'),mobile);
-    const label=language==='ro'?'Pilot București':'Bucharest pilot';
+    const label=language==='ro'?"Răspunsurile sunt demonstrative, pentru București; nu introduce date personale.":"Responses are demonstrations for Bucharest; do not enter personal information.";
     const assertScope=async()=>{
      const scope=area.locator('#pilot-scope-'+module);
      assert.ok(await scope.isVisible());
-     assert.ok((await scope.innerText()).startsWith(label));
+     assert.equal((await scope.innerText()).trim(),label);
+     assert.equal(await area.locator('.dialog-note').count(),1);
+     assert.ok(await scope.evaluate(e=>e.parentElement.lastElementChild===e));
      const buttons=area.locator('button.dialog-question');
      assert.ok(await buttons.count()>0);
      for(const b of await buttons.all()){
@@ -971,8 +977,18 @@ async function testBucharestPilot(browser,{name,mobile,viewport},url){
     assert.equal(await area.locator('button[data-card]').count(),7);
     assert.equal(await area.locator('button[data-qa-review]').count(),module==='cariera'?3:4);
     assert.equal(await area.locator('button[data-qa-review="CAR_ELEC_SALARY_REF"]').count(),0);
-    for(const selector of ['.bank-title','.qa-review-questions summary','.scope-catalogue summary'])
-     assert.ok((await area.locator(selector).innerText()).includes(label));
+    const expected={"cariera":[{"id":"c1","ro":"Am 20 de ani, nu mai merg la școală și nu lucrez. De unde încep?","en":"I am 20, out of education and not working. Where do I start?"},{"id":"c2","ro":"Aș vrea să devin electrician. Ce trebuie să fac?","en":"I would like to become an electrician. What should I do?"},{"id":"c3","ro":"Nu am experiență. Cine mă angajează dacă toți cer experiență?","en":"I have no experience. Who will hire me if everyone asks for experience?"},{"id":"c6","ro":"Nu am bacalaureatul. Mai pot obține o calificare?","en":"I have no baccalaureate diploma. Can I still gain a qualification?"},{"id":"c8","ro":"Cât câștigă un electrician în București?","en":"How much does an electrician earn in Bucharest?"},{"id":"c9","ro":"Ce cer angajatorii unui electrician la început de drum?","en":"What do employers expect of a beginner electrician?"},{"id":"c10","ro":"Ce legătură are citirea unei scheme cu primul meu job?","en":"How does reading a wiring diagram relate to my first job?"}],"student":[{"id":"s1","ro":"Sunt la facultate, dar încă nu știu ce meserie voi avea. E normal?","en":"I am at university but do not yet know what job I will have. Is that normal?"},{"id":"s2","ro":"Care este diferența dintre un electrician, un tehnician și un inginer electrician?","en":"What is the difference between an electrician, a technician and an electrical engineer?"},{"id":"s4","ro":"Cum pot afla ce ar trebui să învăț în plus față de facultate?","en":"How do I find out what to learn beyond university?"},{"id":"s6","ro":"Am renunțat la facultate și momentan nu lucrez. Ce posibilități mai am?","en":"I left university and am not currently working. What options do I have?"},{"id":"s8","ro":"Când fac practica la Inginerie Electrică în 2027?","en":"When is the electrical engineering placement in 2027?"},{"id":"s9","ro":"Unde pot studia inginerie electrică în București?","en":"Where can I study electrical engineering in Bucharest?"},{"id":"s10","ro":"Ce au în comun un electrician de clădiri și un student la inginerie?","en":"What do a building electrician and an engineering student have in common?"}],"parinte":[{"id":"p1","ro":"Copilul meu nu știe ce vrea să devină. Cum îl pot ajuta?","en":"My child does not know what they want to become. How can I help?"},{"id":"p3","ro":"Dacă alege un liceu tehnologic, mai poate ajunge inginer?","en":"Can my child become an engineer after choosing a technology high school?"},{"id":"p5","ro":"Fiica mea a terminat liceul, nu a luat bacalaureatul și nu lucrează. Ce poate face?","en":"My daughter finished high school without passing the baccalaureate and is not working. What can she do?"},{"id":"p7","ro":"Copilul meu are 22 de ani, nu mai studiază, nu lucrează și pare că și-a pierdut direcția. Unde putem găsi sprijin?","en":"My child is 22, no longer studying or working and seems to have lost direction. Where can we find support?"},{"id":"p2","ro":"Fiul meu vrea să devină electrician. Ce posibilități are în București?","en":"My son wants to become an electrician. What options are there in Bucharest?"},{"id":"p8","ro":"Unde apare electrician constructor în sistem dual?","en":"Where is construction electrician offered through dual education?"},{"id":"p9","ro":"De ce apar două coduri pentru aceeași calificare la același colegiu?","en":"Why are there two codes for the same qualification at one college?"}]}[module];
+    assert.deepEqual(await area.locator('button[data-card]').evaluateAll(bs=>bs.map(b=>b.dataset.card)),expected.map(q=>q.id));
+    const qLabels=await area.locator('button[data-card]').evaluateAll(bs=>bs.map(b=>b.firstChild.textContent));
+    assert.deepEqual(qLabels,expected.map(q=>q[language]));
+    assert.deepEqual(await area.locator('.dialog-starting').evaluate(e=>Array.from(e.children).map(c=>c.className)),['dialog-questions','dialog-sources scope-catalogue','dialog-questions qa-review-questions']);
+    assert.equal(await area.locator('.scope-catalogue').evaluate(e=>e.open),false);
+    assert.equal(await area.locator('.qa-review-questions').evaluate(e=>e.open),false);
+    assert.equal((await area.locator('.scope-catalogue summary').innerText()).trim(),language==='ro'?'Domenii acoperite în Faza 0':'Phase 0 coverage');
+    assert.equal((await area.locator('.qa-review-questions summary').innerText()).trim(),language==='ro'?'Întrebări cu surse și limite explicite':'Questions with sources and explicit limits');
+    assert.ok(await area.locator('button[data-card]').first().evaluate(e=>e.getBoundingClientRect().top<innerHeight),'first question below viewport');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'RADAR module overflow');
+    await snapshot(page,name+'-brancusi-'+module+'-'+language);
     await assertScope();
     await click(area.locator('button[data-card]').first(),mobile);
     assert.equal(await area.locator('.dialog-message.assistant').last().locator('[data-pilot-v5]').count(),2);
