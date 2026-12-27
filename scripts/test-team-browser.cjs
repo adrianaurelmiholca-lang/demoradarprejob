@@ -68,6 +68,38 @@ async function testACP(browser,{name,mobile,viewport},url){
   }
   await snapshot(page,name+'-brancusi-acp-home');
   console.log('PASS '+name+' Principiul Brancusi ACP homepage RO/EN, retained destinations, no overflow');
+  // 27 December 2026: holiday archive, isolated from automatic social redistribution.
+  await page.goto(url+'#actualitate-acp',{waitUntil:'domcontentloaded'});
+  const greeting=page.locator('#felicitare-craciun-2026');
+  await greeting.waitFor({state:'visible'});
+  const card=greeting.locator('img');
+  await card.scrollIntoViewIfNeeded();
+  await card.evaluate(e=>e.decode());
+  assert.equal(await card.evaluate(e=>e.naturalWidth),1565);
+  assert.equal(await card.evaluate(e=>e.naturalHeight),1005);
+  assert.equal(await card.getAttribute('loading'),'lazy');
+  assert.equal(await card.getAttribute('width'),'1565');
+  assert.equal(await card.getAttribute('height'),'1005');
+  assert.equal(await greeting.locator('time').getAttribute('datetime'),'2026-12-27');
+  assert.equal(await greeting.getAttribute('data-acp-publication-id'),null);
+  assert.equal(await page.locator('#actualitate-acp article.actualitate-article[data-acp-publication-id="2026-12-18-acp-pas-cu-pas"]').count(),1);
+  for(const [lng,title,date,message,body,alt] of [
+    ['ro','Crăciun fericit!','27 decembrie 2026','Caută să fii un om bun.','Asociația de Consultanță PREJOB vă dorește sărbători cu pace, sănătate și bucurie alături de cei dragi.',/Caută să fii un om bun/],
+    ['en','Merry Christmas!','27 December 2026','Strive to be a good person.','The PREJOB Consultancy Association wishes you a festive season filled with peace, health and joy with your loved ones.',/Merry Christmas! Strive to be a good person/],
+    ['ro','Crăciun fericit!','27 decembrie 2026','Caută să fii un om bun.','Asociația de Consultanță PREJOB vă dorește sărbători cu pace, sănătate și bucurie alături de cei dragi.',/Caută să fii un om bun/]
+  ]){
+    await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
+    assert.equal(await greeting.locator('h3').innerText(),title);
+    assert.equal(await greeting.locator('time').innerText(),date);
+    assert.equal(await greeting.locator('[data-i18n-id="acp-xmas-2026-message"]').innerText(),message);
+    assert.equal(await greeting.locator('[data-i18n-id="acp-xmas-2026-body"]').innerText(),body);
+    assert.match(await card.getAttribute('alt'),alt);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'holiday archive overflow');
+    assert.ok(await card.evaluate(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&Math.abs(r.width/r.height-1565/1005)<.01}));
+  }
+  await page.evaluate(()=>scrollTo(0,0)); await page.screenshot({path:path.join(reports,name+'-acp-christmas-2026.png'),animations:'disabled'});
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  console.log('PASS '+name+' ACP Christmas 2026 archive RO/EN/RO, image dimensions, alt, no overflow, no CSP violations, existing editorial article preserved');
   await page.goto(url+'#echipa',{waitUntil:'domcontentloaded'});
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
