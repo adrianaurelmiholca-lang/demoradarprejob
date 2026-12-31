@@ -100,6 +100,37 @@ async function testACP(browser,{name,mobile,viewport},url){
   await page.evaluate(()=>scrollTo(0,0)); await page.screenshot({path:path.join(reports,name+'-acp-christmas-2026.png'),animations:'disabled'});
   assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
   console.log('PASS '+name+' ACP Christmas 2026 archive RO/EN/RO, image dimensions, alt, no overflow, no CSP violations, existing editorial article preserved');
+  // 31 December 2026: New Year greeting, same holiday archive, no social marker.
+  const newYear=page.locator('#felicitare-anul-nou-2027');
+  await newYear.waitFor({state:'visible'});
+  assert.equal(await page.locator('#actualitate-acp article').first().getAttribute('id'),'felicitare-anul-nou-2027');
+  const newYearCard=newYear.locator('img');
+  await newYearCard.scrollIntoViewIfNeeded();
+  await newYearCard.evaluate(e=>e.decode());
+  assert.equal(await newYearCard.evaluate(e=>e.naturalWidth),1565);
+  assert.equal(await newYearCard.evaluate(e=>e.naturalHeight),1005);
+  assert.equal(await newYearCard.getAttribute('loading'),'lazy');
+  assert.equal(await newYearCard.getAttribute('width'),'1565');
+  assert.equal(await newYearCard.getAttribute('height'),'1005');
+  assert.equal(await newYear.locator('time').getAttribute('datetime'),'2026-12-31');
+  assert.equal(await newYear.getAttribute('data-acp-publication-id'),null);
+  assert.equal(await newYear.evaluate(e=>e.classList.contains('actualitate-article')),false);
+  for(const lng of ['ro','en','ro']){
+    await click(page.locator('button[data-lang="'+lng+'"]'),mobile);
+    const expected={"ro":["31 decembrie 2026","La mulți ani 2027!","Să ai mereu încredere în tine.","Asociația de Consultanță PREJOB vă dorește un an nou cu sănătate, bucurie și împliniri."],"en":["31 December 2026","Happy New Year 2027!","May you always believe in yourself.","The PREJOB Consultancy Association wishes you a new year filled with health, joy and fulfilment."]}[lng];
+    const expectedAlt={"ro":"Felicitarea originală ACP PREJOB, cu textul: La mulți ani 2027! Să ai mereu încredere în tine.","en":"Original ACP PREJOB greeting card in Romanian: Happy New Year 2027! May you always believe in yourself."}[lng];
+    assert.equal(await newYear.locator('time').innerText(),expected[0]);
+    assert.equal(await newYear.locator('h3').innerText(),expected[1]);
+    assert.equal(await newYear.locator('[data-i18n-id="acp-newyear-2027-message"]').innerText(),expected[2]);
+    assert.equal(await newYear.locator('[data-i18n-id="acp-newyear-2027-body"]').innerText(),expected[3]);
+    assert.equal(await newYearCard.getAttribute('alt'),expectedAlt);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'New Year archive overflow');
+    assert.ok(await newYearCard.evaluate(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.right<=innerWidth+1&&Math.abs(r.width/r.height-1565/1005)<.01}));
+  }
+  await newYearCard.scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(reports,name+'-acp-newyear-2027.png'),animations:'disabled'});
+  assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__testCsp),[]);
+  console.log('PASS '+name+' ACP New Year 2027 archive RO/EN/RO, image dimensions, alt, chronological position, no social marker or overflow');
   await page.goto(url+'#echipa',{waitUntil:'domcontentloaded'});
   await page.locator('#echipa').waitFor({state:'visible'});
   const buttons=page.locator('#echipa [data-operation-dialog]');
